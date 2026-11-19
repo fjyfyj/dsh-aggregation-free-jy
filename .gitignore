@@ -1,0 +1,50 @@
+# ── 运行态数据 ──────────────────────────────────────────────
+# 插件运行时会把账号、密钥、统计写到 $DSH_HOME 下，
+# 如果哪天被复制进来，这些文件名必须挡住。
+settings.json
+*-accounts.json
+eac-user.json
+credential*.json
+caller-keys.json
+auth.json
+state.json
+session-map.json
+stats.json
+availability.json
+lane-balances.json
+catalog.json
+updates.json
+upgrade-state.json
+picks.json
+
+# ── 凭据与密钥 ──────────────────────────────────────────────
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ── 依赖与构建产物 ──────────────────────────────────────────
+node_modules/
+dist/
+build/
+*.tgz
+*.tar.gz
+
+# ── 大体积二进制（引擎分片 34MB，改走 Releases）──────────────
+src/engine-parts/
+vendor/
+
+# ── 本地备份 ────────────────────────────────────────────────
+*.bak
+*.bak-*
+*.orig
+*.rej
+*~
+
+# ── 日志与系统文件 ──────────────────────────────────────────
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
