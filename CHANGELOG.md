@@ -196,3 +196,33 @@ tgz 产物见 `dsh-providers-jy-1.3.0.tgz`。
 `RFROM` 已有 `1:1` 映射、`rangeName()` 已有 `DR===1 → '今日'` 分支，无需额外补；`fromIdx()` 对 `DR=1` 返回 `DS.length-1`（只取最后一天 = 今天），过滤逻辑正确。
 
 验证：10 个 script 块语法全过；主页 `rangeKey='7'`、chip、图表标题「近 7 日」全部保持原样。
+
+## 1.4.3 — 2026-11-24
+
+### 修复：局域网网关路由「手动添加的模型」时工具全部失效
+
+**现象**（用户实测）：另一台手机连本机网关，调用**本机手动添加的模型**（`custom-*`、`deepseek-*`）时，工具不可用 / 报「输入格式不对」/ 报「空内容」，每次报错都不一样；而走**插件渠道的模型**完全正常。
+
+**根因**：网关把 [OI] 的 `role:"tool"` 转成 `role:"user"` + `tool-result` 包裹块 —— 那是 **DSH ≤0.1.6 的历史形状，0.2.0 已从 `ContentBlockMap` 删除**。只有本插件自己的 5 个适配器（经 `normalizeHarnessMessages` 降级）认识它，宿主适配器一律不认识：
+
+- **`dsh-llm-pi-ai`**（全部 `custom-*`）：`flattenText`/`userContent` 只取 `text`/`image`，其余静默丢弃 ⇒ 工具结果消失、变成**空 user 消息**；pi-ai 的 `transform-messages` 再为孤儿 tool_call 插合成占位 `{role:"tool", content:"No result provided", isError:true}`。
+- **`dsh-llm-deepseek`**（`deepseek-official`/`deepseek-account`）：直接抛 `UNSUPPORTED_CONTENT`「cannot represent user/tool-result content tool-result」。
+
+**修复**（三处，`lib/openai-gateway/`）：
+
+1. **`messages.js` 的 `convertMessage` tool 分支** → 产出 DSH 0.2.0 规范的**一等 `role:'tool'` 消息**（带顶层 `toolCallId`）。
+2. **`responses.js` 的 `function_call_output` 分支** → 同样改为规范形状（两个端点必须同口径）。
+3. **`stop` 参数按 provider 过滤**（`supportsStop()`）：`dsh-llm-pi-ai` 对 `GenerateOptions.stop` 直接抛 `UNSUPPORTED_OPTION`，而插件适配器与 deepseek 支持。方向取「默认不发、已验证的才发」——不发最多让模型多说两句，发了却会让整轮请求失败。非法 `stop`（非字符串/字符串数组）仍 400。
+4. **`developer` 角色映射为 `system`**（原先直接 400）：[OI] 新版客户端（Codex 系）用它代替 `system`。
+
+**验证（真实宿主适配器实测）**：
+
+| 输入形状 | pi-ai 适配器最终产出 |
+|---|---|
+| 旧 `user + tool-result` | `{role:"user", content:""}` ← **工具结果完全丢失** |
+| 新 `role:'tool'` | `{role:"toolResult", content:"文件内容ABC", toolCallId:"call_1"}` ← **真实结果保留** |
+
+- **插件渠道零回归**：`serializeMessages` 对两种形状产出**逐字节相同**的 wire（实测 `true`）。
+- `stop`：`custom-duxinapi` → 不下发；`buddy`/`deepseek-official` → 正常下发；非法值仍 400。
+- `developer`：正确映射成 `system` 消息。
+- 全量回归绿（341 js 语法 / 服务端导入 / 死代码 49 行 / 客户端求值 / apply 指纹）。
