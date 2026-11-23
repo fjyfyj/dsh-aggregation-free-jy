@@ -123,3 +123,16 @@ tgz 产物见 `dsh-providers-jy-1.3.0.tgz`。
 验证：静态确认 light 分支绕过 collectGatewayCatalog；客户端求值/apply 指纹 `ebcdce2d4d43acec` 无回归；两个文件语法通过。真机 RPC 通道因认证方式无法在隔离环境直接打，靠因果链 + 静态证据（向用户如实说明）。
 
 回滚点：`/root/workspace/_backups/20261123-232313_light模式前/restore.sh`。
+
+## 1.4.0 — 2026-11-24
+
+### 包名与界面品牌彻底独立
+
+- **包名**：`dsh-providers-jy` → `dsh-aggregation-free-jy`。身份链五处同步：package.json.name、cordis.patch.yml.name、客户端 bundle id / PLUGIN_ID / plugins.bundle.config slot key。
+- **界面品牌**：所有用户可见的 `FJY First!` → `JY First!`（客户端 7 处：报错文案、providerLabel 默认、账号为空提示、侧栏 label、设置 section label、GUIDE_TITLE、CARD_DESC；面板 zhishu.html 品牌 tag + logo title）；插件管理器列表标题 `locale/*.json meta.title` 的 `Jet Hub` → `JY First!`。
+
+**刻意保留**（内部标识，用户不可见，改了破坏兼容）：Cordis fiber 名 `codearts-auth`、patch 行 id `codearts-auth`、所有 SCHEMA（`dsh-providers-fjy/*` 与 `dsh-codearts-auth/*`）、`Symbol.for('dsh-providers-fjy/loginNeedsExternalAction')`、`LEDGER_TAB_ID`、`fjy-` 设备 key 前缀、所有作为渠道业务 id 的 `codearts`（CodeArts 华为云渠道）。
+
+**验证**：341 个 js 语法全过；身份五处一致、patch 锚点保留；内部标识/渠道标识未误伤；客户端 bundle 用新 id 求值 OK；apply 注册日志 diff 仅一行（slot key 换新名），无结构变化；服务端回归全绿（死代码仍 49 行）。两个子代理独立排查结论一致。
+
+切换：`tools/switch-to-aggregation.sh`（--dry 已过）；回滚 `tools/rollback-aggregation.sh <回滚点>`；重启后 `tools/verify-aggregation.sh`。

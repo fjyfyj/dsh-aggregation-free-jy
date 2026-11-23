@@ -1,3 +1,4 @@
+指纹: 1b0df5a0575c4051
 effect:jet-hub: install styles
 effect:jet-hub: zcode 内部载体贡献循环
 slots.inject:main
@@ -16,7 +17,7 @@ slots.inject:conversation.input.model.label
 slots.register:conversation.input.model.label
 slots.register.component:ModelLabel
 slots.inject:plugins.bundle.config
-slots.register:plugins.bundle.config:dsh-providers-jy
+slots.register:plugins.bundle.config:dsh-aggregation-free-jy
 slots.register.component:PanelErrorBoundary
 slots.inject:conversation.input.right
 slots.register:conversation.input.right:jet-hub-usage

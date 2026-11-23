@@ -1,62 +1,71 @@
-# dsh-providers-jy
+# dsh-aggregation-free-jy
 
-聚合多渠道 AI 账号中枢 —— DSH（DeepSeekRuntime / Harness）Cordis 插件。
+聚合多渠道 AI 账号中枢 —— DSH（DeepSeek Harness）Cordis 插件。界面品牌 **JY First!**。
 
-当前版本 **1.0.0**：第一个独立身份基线，功能与打包前的 `dsh-providers-fjy@2.29.261118` 完全一致，只改身份、不动逻辑。
+当前版本 **1.4.0**。
 
-## 做什么
+## 作用
 
-- **31 家渠道**接入（肖恩AI、小力孩AI、CodeArts、Qoder、MiniMax、Buddy、Cline、ZCode、WorkBuddy、CodeBuddy 等），每家有独立的产品画像与适配器。
-- **多账号池**：一个渠道可挂多号，按「快过期先用」排序，只在没出首字时切换。
-- **静默续期**：凭证到期前抖动刷新（`到期前 − 60s ~ 0s` 的加性窗口），失败进 journal。
-- **积分领取**：多渠道一键签到 / 自动签到，领取明细、余额缓存、账号级回退。
-- **本地 OpenAI 兼容网关**：`127.0.0.1:8326`，`/v1/chat/completions` 等多协议入口。
-- **用量账本**：token 用量、积分流水、调用日志，总览与明细同源（明细只留最近 500 条，合计不随挤掉变少）。
+一个插件管住所有 AI 编程渠道：把 **31 家渠道**的账号、额度、签到、用量集中到一处，并暴露一个本地 OpenAI 兼容网关给别的客户端调用。
+
+- **多渠道聚合**：CodeArts、Buddy、WorkBuddy、Qoder、MiniMax、Trae、Cline、ZCode、小力孩、肖恩、CodeBuddy 等 31 家
+- **多账号池**：每渠道可挂多号，按「快过期先用」轮换，只在没出首字时切换
+- **静默续期**：凭证到期前自动刷新，失败留 journal
+- **积分领取**：一键签到 / 自动签到、余额缓存、领取明细
+- **本地网关**：`127.0.0.1:8326`，`/v1/chat/completions` 等标准端点
+- **用量账本**：Token 用量、积分流水、调用日志；总览与明细同源
+- **秒开面板**：账号中枢先骨架秒渲染，模型目录后台补齐；网关状态 RPC 跳过冷启全量目录采集
+
+## 环境要求
+
+- DSH（DeepSeek Harness）能提供 `@deepseek-ai/cordis ^4.0.2` 等 peer 的版本
+- Node.js `^22.19.0 || >=24.0.0`（DSH 内置运行时）
+- 客户端注入的 5 个官方包（由宿主提供）
 
 ## 安装
 
 ```bash
-# 目标机：DSH App 升到能提供 @deepseek-ai/cordis ^4.0.2 的版本
-dsh plugin --profile web add /path/to/dsh-providers-jy-1.0.0.tgz
-# cordis.patch.yml 里确保有：
-#   - id: codearts-auth
-#     name: 'dsh-providers-jy'
-# 然后重启 DSH
+# 分发包（别的手机）
+dsh plugin --profile web add /path/to/dsh-aggregation-free-jy-1.4.0.tgz
+
+# 本地目录（开发机，改完重启生效）
+dsh plugin --profile web add file:/path/to/plugin
 ```
 
-开发机可以直连目录：`dsh plugin --profile web add file:/root/workspace/dsh-providers-jy`。
+安装后在 `cordis.patch.yml` 确保有：
 
-## 运行契约（不要乱改）
+```yaml
+- id: codearts-auth
+  name: 'dsh-aggregation-free-jy'
+```
 
-| 项 | 值 | 说明 |
+然后**完全重启 DSH**（不是刷新网页）。
+
+## 数据存放
+
+账号凭据在 `$DSH_HOME/.credentials.yaml`；账号池/积分/账本/设置在 `$DSH_HOME/jet-hub/`。都不在插件目录里，升级或改插件名不会丢数据。
+
+## 命名说明
+
+| 名字 | 用途 | 当前值 |
 |---|---|---|
-| 入口 | `lib/index.js` | ESM，`type: module` |
-| 客户端 | `./client` → `lib/client/jet-hub.js` | bundle `id` **必须等于包名**，否则 `client-modules` 找不到注册项 |
-| 客户端注入 | `dsh.client.inject` 5 个官方包 | 宿主要提供 |
-| Node | `^22.19.0 \|\| >=24.0.0` | |
-| peer 依赖 | `@deepseek-ai/{cordis,dsh-commands,dsh-credentials,dsh-llm,schemastery}` | 宿主提供，不打包 |
-| 打包依赖 | `jose` `undici` `wreq-js` `@deepseek-ai/{cosmokit,schemastery}` | 随包安装 |
+| 包名（npm / 安装标识） | `package.json.name`、`cordis.patch.yml.name`、客户端 bundle id / PLUGIN_ID / slot key | `dsh-aggregation-free-jy` |
+| 界面品牌名 | 插件栏标题 `locale/*.json meta.title`、侧栏/设置 label、面板品牌 tag | `JY First!` |
+| Cordis fiber 名 | `lib/index.js` 的 `export const name`，日志/诊断前缀 | `codearts-auth`（内部标识，保留） |
+| patch 行 id | `cordis.patch.yml` 的 `id`，跨 patch 引用锚点 + settings 命名空间 | `codearts-auth`（内部标识，保留） |
 
-## 数据落在哪
+内部持久化标识（`SCHEMA='dsh-providers-fjy/...'`、`Symbol.for('dsh-providers-fjy/...')`、`LEDGER_TAB_ID`、`fjy-` 设备 key 前缀）**刻意保留旧前缀**：读取不按 schema 过滤、数据文件名不由包名派生，改了反而会让旧数据读不到。用户不可见，无收益。
 
-`$DSH_HOME/jet-hub/`（默认 `/root/.dsh/jet-hub/`），与包名无关：
+## 版本要点
 
-`state.json` 账号池 · `points-ledger.json` 积分流水 · `token-ledger.json` 用量账本 · `records-ledger.json` 调用明细 · `channel-opts.json` 渠道开关 · `ui-settings.json` 界面设置 · `device-keys.json` 设备密钥 · `auto-checkin.json` 自动签到
+- **1.0.0** 独立身份基线（从旧包演化，代码逐字一致，只改身份）
+- **1.1.0** 删客户端死代码 12 346 行（−58%）
+- **1.2.0** 渠道列表串行改并发（6.9s → 1~2s）
+- **1.3.0** 秒开骨架端点（渠道数据毫秒级，模型后台补齐）
+- **1.3.1** 修复「正在加载账号中枢」卡顿（网关状态 RPC 跳过冷启全量目录采集，提速 10 倍+）
+- **1.4.0** 包名改为 `dsh-aggregation-free-jy`，界面品牌统一为 `JY First!`
 
-凭据在 `$DSH_HOME/.credentials.yaml`，不进插件包。
-
-## 内部标识为什么保留旧前缀
-
-`SCHEMA='dsh-providers-fjy/...'`、`Symbol.for('dsh-providers-fjy/loginNeedsExternalAction')`、客户端 `LEDGER_TAB_ID='dsh-providers-fjy/ledger'` **刻意不改**：
-
-- 读取时**不按 schema 过滤**，数据文件名也不由包名派生 → 改名不影响已有账号/积分/账本。
-- `LEDGER_TAB_ID` 被侧栏座位配置引用，改它要同步 `ui.json`。
-- 收益为零、风险非零，所以冻结。
-
-## 版本线
-
-- `1.0.0`：身份独立基线（本包），冻结、可分发。
-- `1.1+`：渐进精简（删客户端旧面板死代码 → 下沉共享工具 → 抽适配器基类 → 拆巨型文件）。每版独立提交、可回滚，先在一台设备验证再分发。
+详见 `CHANGELOG.md`。
 
 ## 许可证
 
