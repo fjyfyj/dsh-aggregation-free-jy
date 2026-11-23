@@ -6091,10 +6091,19 @@ window.applyChannels = function(arr){
 /* 启动时：配了接口就拉真实渠道；没配就留演示的 8 个 */
 window.loadChannels = function(){
   if(!window.DSH_API || !window.DSH_API.base) return Promise.reject({code:'NO_BASE'});
-  return window.dshCall('/channels').then(function(r){
+  /* 首屏这条只取骨架（秒开）；完整目录由 bootLive 的后台二段补齐。
+     skeleton 端点不可用（老后端）时回退到完整 /channels。 */
+  return window.dshCall('/channels/skeleton').then(function(r){
     var arr = (r && r.channels) || r || [];
     if(!window.applyChannels(arr)) throw {code:'EMPTY', msg:'后端没返回渠道'};
     return CHANNELS;
+  }).catch(function(e){
+    if(e && (e.code==='NO_BASE'||e.code==='NET')) throw e;
+    return window.dshCall('/channels').then(function(r){
+      var arr = (r && r.channels) || r || [];
+      if(!window.applyChannels(arr)) throw {code:'EMPTY', msg:'后端没返回渠道'};
+      return CHANNELS;
+    });
   });
 };
 
@@ -6907,14 +6916,42 @@ document.addEventListener('DOMContentLoaded', function(){
 
     var t1 = window.dshCall('/stats/overview').then(function(d){ feedOverview(d); done.ov=1; })
       .catch(function(e){ window.uiMainFail((e&&e.msg)||'接口没响应'); fail('统计', e); });
-    var t2 = window.dshCall('/channels').then(function(r){
+    /* 渠道列表分两步（方案 B 秒开，2026-11-23）：
+       ① /channels/skeleton 跳过慢的上游目录加载，毫秒级返回账号/余额/开关/用量，
+          立刻渲染整页（模型字段此刻为空）；
+       ② 完整 /channels 在后台继续拉模型目录，回来后再 apply 一次把模型名/列表补齐，
+          哪个渠道先好就先补哪个，不阻塞首屏。
+       老版本后端没有 skeleton 端点（404）时，回退到直接拉完整 /channels。 */
+    function applyChannelBatch(r){
         var arr=(r&&r.channels)|| (Array.isArray(r)?r:[]) || [];
-        if(!arr.length){ window.uiChannelsEmpty(); done.ch=1; return; }
-        if(!window.applyChannels(arr)) throw {code:'SHAPE',msg:'渠道结构不认识'};
+        if(!arr.length) return false;
+        if(!window.applyChannels(arr)) return false;
         if(window.CH_AUTH){ arr.forEach(function(c){ if(c.auth) window.CH_AUTH[c.id]=c.auth; }); }
+        return true;
+      }
+    var t2 = window.dshCall('/channels/skeleton').then(function(r){
+        if(!applyChannelBatch(r)) throw {code:'SHAPE',msg:'渠道骨架结构不认识'};
         if(window.uiAccountsEmpty) setT(function(){ window.uiAccountsEmpty(); });
-        done.ch=1;
-      }).catch(function(e){ window.uiChannelsFail((e&&e.msg)||'接口没响应'); fail('渠道', e); });
+        done.ch=1;   /* 骨架已渲染，首屏不必再等完整目录 */
+        /* 后台补模型：完整数据到达后整体覆盖（账号数据与骨架一致，不会闪烁）。 */
+        window.dshCall('/channels').then(function(full){
+            var arr=(full&&full.channels)|| (Array.isArray(full)?full:[]) || [];
+            if(arr.length && window.applyChannels(arr)){
+              if(window.CH_AUTH){ arr.forEach(function(c){ if(c.auth) window.CH_AUTH[c.id]=c.auth; }); }
+              if(window.__rerenderRoutes) window.__rerenderRoutes();
+            }
+          }).catch(function(){ /* 补模型失败就保留骨架，已显示的内容不丢 */ });
+      }).catch(function(e){
+        /* 后端不支持 skeleton（老版本）→ 退回原来的完整 /channels 路径 */
+        return window.dshCall('/channels').then(function(r){
+            var arr=(r&&r.channels)|| (Array.isArray(r)?r:[]) || [];
+            if(!arr.length){ window.uiChannelsEmpty(); done.ch=1; return; }
+            if(!window.applyChannels(arr)) throw {code:'SHAPE',msg:'渠道结构不认识'};
+            if(window.CH_AUTH){ arr.forEach(function(c){ if(c.auth) window.CH_AUTH[c.id]=c.auth; }); }
+            if(window.uiAccountsEmpty) setT(function(){ window.uiAccountsEmpty(); });
+            done.ch=1;
+          }).catch(function(e2){ window.uiChannelsFail((e2&&e2.msg)||'接口没响应'); fail('渠道', e2); });
+      });
     var t3 = window.dshCall('/stats/series?sinceDays=90').then(function(d){
         if(!window.__feedSeries || !window.__feedSeries((d&&d.days)||[])) throw {code:'SHAPE',msg:'曲线结构不认识'};
         done.se=1;

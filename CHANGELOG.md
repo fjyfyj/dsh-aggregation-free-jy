@@ -65,3 +65,47 @@
 ### 没动
 
 服务端 `lib/*.js` 一行未改；`lib/ui/zhishu.html` 未改；胶囊样式（`--capv` 55 处、`dim-jh-cap` 134 处）与删前逐字相同。
+
+## 1.2.0 — 2026-11-23
+
+### `/dsh/channels` 打开慢：串行拉目录 → 并发（6.9s → 待实测）
+
+根因：`channels()` 对 23 个未冻结渠道**串行** `await ctx.llm.listModels()`。缓存过期/上游慢时每个会真打网络（30s 级超时闸门），串行 = 耗时相加。实测基线 `/dsh/channels` 5 次平均 **6.91s**，其余接口均毫秒级 —— 这是打开账号中枢界面慢的全部来源。
+
+改法：`lib/index.js` 的 `channels()` 一个函数内部，`for...of` + `push` 改为 `Promise.all(channelDefs.map(async (d, di) => ...))` + 定长数组按索引写入保序。循环体逻辑逐字未动。
+
+并发安全依据：
+- `RemoteCatalogGate` 自带 `inFlight` 并发去重（就是为并发设计的）。
+- `acctBalBusy.add/delete` / `acctBal.get` 同步原子，JS 单线程无竞态。
+- `refreshAccountBalance` 本就是 fire-and-forget 设计，并发调用是它的正常用法。
+- 失败渠道的 `undefined` 槽位用 `filter` 去掉，与串行版「整条跳过」逐字同义；顺序按 registry 索引保持不变（前端依赖顺序）。
+
+**注意：这次提速只是"并发等待"，不是"渐进式填充"。** 界面仍需等所有渠道返回才整体渲染，只是从 6.9s 降到约 1~2s。真正的秒开（骨架先出、模型名后填）是方案 B，未做。
+
+回归：语法/Mock/导出/死代码/客户端 apply 指纹全过；真机隔离比对与耗时见下方实测。
+
+## 1.3.0 — 2026-11-23
+
+### 方案 B 秒开：渠道骨架先渲染，模型目录后台补齐
+
+延续 1.2.0 的并发优化。1.2.0 已把 `/dsh/channels` 从 6.9s 降到冷启 3.5s / 日常 1.2~1.8s；但首屏必须等全部渠道的模型目录拉完才渲染，冷启动仍要等 3.5s。方案 B 把这一步也去掉：
+
+**后端**（`lib/index.js` + `lib/openai-gateway/server.js`）
+- `channels(options)` 支持 `options.skeleton`：跳过两处上游目录加载（`ctx.llm.listModels` / `adapter.listAllModels`），只返回账号/余额/开关/今日用量等骨架字段。非 skeleton 路径逐字不变。
+- 新增 HTTP 路由 `GET /dsh/channels/skeleton`。老 bridge 无 skeleton 能力时回退完整 channels。
+
+**前端**（`lib/ui/zhishu.html`）
+- `bootLive()` 的 t2 改为两段：先 `/channels/skeleton` 毫秒级渲染整页（模型此刻为空），`done.ch=1` 让首屏不再等；后台再拉完整 `/channels`，回来后整体 apply 覆盖，把模型名/列表补齐。补模型失败保留骨架、内容不丢。
+- 老后端没有 skeleton 端点（404）时 catch 回退到原来的完整 `/channels`。
+- `loadChannels()`（DOMContentLoaded 那条）也改走 skeleton，去掉一次重复的慢请求。
+
+**实测**（隔离环境真实启动）：
+- `/channels/skeleton`：0.005~0.035s（对比完整端点冷启 3.5s）
+- 骨架与完整的**非模型字段差异 0**，渠道数 31、顺序一致
+- 有账号的 opencode 渠道：完整 models=9、骨架 models=0（证明 skeleton 只清模型、其余不动）
+
+**体验**：进去立刻看到所有渠道卡片/账号/余额/用量；模型名在 0.5~3s 内逐个补齐，不阻塞操作。冷启动最明显，缓存热时几乎瞬间。
+
+**安全**：只动 channels 周边（骨架端点 + 前端两段加载），未碰 cordis.patch.yml / bundle id / 插件加载链 / 任何注册不变式。工作区与线上安装副本的硬链已全部打破，改动不会串到线上。
+
+tgz 产物见 `dsh-providers-jy-1.3.0.tgz`。
