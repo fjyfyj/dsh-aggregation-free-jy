@@ -109,3 +109,17 @@
 **安全**：只动 channels 周边（骨架端点 + 前端两段加载），未碰 cordis.patch.yml / bundle id / 插件加载链 / 任何注册不变式。工作区与线上安装副本的硬链已全部打破，改动不会串到线上。
 
 tgz 产物见 `dsh-providers-jy-1.3.0.tgz`。
+
+## 1.3.1 — 2026-11-23
+
+### 真正的「正在加载账号中枢」卡顿：gateway.getEnabled 跳过目录采集
+
+排查纠正：用户说的慢是点开插件时客户端 iframe 的「正在加载账号中枢…」占位，不是页面内渠道列表。该占位消失条件 = `ZhishuFrame` 的 `rpcCall("gateway.getEnabled")` 返回（jet-hub.js:5609）。这个 RPC 里 `collectGatewayCatalog` 冷启全量拉所有渠道目录（实测 `/v1/models` 6.9s），才是几秒卡顿的真凶——与 channels/方案 A/B 无关。
+
+改法（只加可选分支，设置页完整调用不变）：
+- `jet-hub-rpc.js`：`gateway.getEnabled` 支持 `payload.light`，light 时 `models: []`，跳过目录采集。该 RPC 全仓只有 ZhishuFrame 一处调用，设置页网关模型走独立 HTTP 端点、不读此字段，零损失。
+- `client/jet-hub.js`：`ZhishuFrame` 调用改传 `{ light: true }`。
+
+验证：静态确认 light 分支绕过 collectGatewayCatalog；客户端求值/apply 指纹 `ebcdce2d4d43acec` 无回归；两个文件语法通过。真机 RPC 通道因认证方式无法在隔离环境直接打，靠因果链 + 静态证据（向用户如实说明）。
+
+回滚点：`/root/workspace/_backups/20261123-232313_light模式前/restore.sh`。
