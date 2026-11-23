@@ -136,3 +136,18 @@ tgz 产物见 `dsh-providers-jy-1.3.0.tgz`。
 **验证**：341 个 js 语法全过；身份五处一致、patch 锚点保留；内部标识/渠道标识未误伤；客户端 bundle 用新 id 求值 OK；apply 注册日志 diff 仅一行（slot key 换新名），无结构变化；服务端回归全绿（死代码仍 49 行）。两个子代理独立排查结论一致。
 
 切换：`tools/switch-to-aggregation.sh`（--dry 已过）；回滚 `tools/rollback-aggregation.sh <回滚点>`；重启后 `tools/verify-aggregation.sh`。
+
+### 1.4.0 附加修复：领取界面反复刷新（inactive-only 渠道不该重试）
+
+**现象**：QODER / WorkBuddy 国际版显示「未开启」（其实账号没禁用），但自动签到每分钟退避重试、每次还是那样，领取详情「积分今日」数字反复跳。
+
+**根因**：渠道层故意把"上游无可领活动"归成 inactive 而非 failed（设计上就是为了避免重试，`credits.js` 注释明确）。但 `computeClaimSummary` 汇总时丢掉了 inactive 的原因，`auto-checkin.js` 的 `lagging` 判定没把"inactive-only（有账号但全无可领）"排除 → 判成待补 → 退避重试死循环。
+
+**修法**（3 处小改）：
+- `qoder-credits.js`：仅「等今天 10:00 刷新」那类 inactive 加 `coversToday:false`（结构化信号）。
+- `jet-hub-rpc.js`：`computeClaimSummary` 新增 `inactiveRetryable` 计数（coversToday===false 的 inactive）。
+- `auto-checkin.js`：`coversToday===0 && claimed===0 && alreadyClaimed===0 && inactiveRetryable===0` 的渠道归入 `unretryable`，不进待补。
+
+**效果**：WorkBuddy 那种"当天没活动"不再重试；Qoder"等刷新"仍保留重试（不漏领）；Qoder"未开通"（要用户去官方客户端）也不再空转。界面文案「未开启」按用户要求暂不改。
+
+**验证**：computeClaimSummary 四场景（mock）字段正确；auto-checkin 集成 mock 三场景——A: inactive-only 不写 pendingSlot（不重试）/ B: 等刷新保留 pendingSlot（重试）/ C: 全 inactive 走退避不待补；全量回归绿。
