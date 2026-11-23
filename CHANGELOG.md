@@ -151,3 +151,30 @@ tgz 产物见 `dsh-providers-jy-1.3.0.tgz`。
 **效果**：WorkBuddy 那种"当天没活动"不再重试；Qoder"等刷新"仍保留重试（不漏领）；Qoder"未开通"（要用户去官方客户端）也不再空转。界面文案「未开启」按用户要求暂不改。
 
 **验证**：computeClaimSummary 四场景（mock）字段正确；auto-checkin 集成 mock 三场景——A: inactive-only 不写 pendingSlot（不重试）/ B: 等刷新保留 pendingSlot（重试）/ C: 全 inactive 走退避不待补；全量回归绿。
+
+## 1.4.1 — 2026-11-24
+
+### 修复：领取详情里同一条「+0 / −0」记录被无限追加
+
+**现象**（用户实测）：领取详情「积分」区出现 `−0` 记录、「领取」区出现 `+0` 记录，每隔几分钟多一条，越积越多；两个渠道（QODER、WorkBuddy 国际版）反复如此。
+
+**两个独立缺陷叠加**：
+
+1. **明细账无条件堆叠**（`lib/jet-hub-rpc.js` → `lib/records-ledger.js`）
+   `recordClaimOutcomes` 对**所有** outcome 都写一条 90 天明细（含 `inactive`）。自动签到每轮重试都会再调一次 claim，于是同一账号每轮多一条 `amount: 0` 的记录；`claims.detail` 又是**按条重建**回执 ⇒ `inactive` 计数按条累加，2 个账号会显示成 10 次「未开启」。
+   修法：`recordDetail` 新增 `dedupeBy` 去重键；`inactive` / `failed` 这类**恒为 0 金额的状态**按「渠道+账号+状态」覆盖旧条；真到账（`claimed` / `already-claimed`）不传键，逐笔保留（金额不同，合并会算错）。
+
+2. **「不可领」不跨轮次记忆**（`lib/auto-checkin.js`）
+   上一版（1.4.0）把 inactive-only 渠道排除出了 `lagging`，但没有**记下来**。于是每一轮退避重试仍然重新 claim 它们——网络请求照发、明细照写。
+   修法：新增持久化字段 `unretryableSlots`（与 `providerSlots` **分开**，混用会把「全都没活动」误判成「今天已跑完」并推进水位线 ⇒ 漏领一整天）；`proven.size === 0` 的早退分支也补上写入。
+
+**覆盖范围**：不只这两个渠道。全仓返回 `inactive` 的还有 `codearts`（2 处）、`codely`、`doubao`、`lobsterai`（2 处）、`qoder`（未开通/无活动/等刷新 3 种）。修复做在 auto-checkin 与明细层，对全部渠道生效。
+
+**保留的例外**：Qoder 的「等今天 10:00 刷新」inactive 带 `coversToday:false` → `inactiveRetryable` 计数 → 仍参与退避重试（不重试会当天漏领）。其余 inactive 一律不重试。
+
+**验证**：
+- `computeClaimSummary` 4 场景（工作Buddy 无活动 / Qoder 等刷新 / Qoder 未开通 / 正常领取）字段正确
+- auto-checkin 多轮 mock：workbuddy 第 1 轮打 1 次、第 2~4 轮 **0 次**；qodercn 每轮仍重试（设计如此）
+- `proven.size===0` 边界：3 轮内每渠道仅 1 次 claim，且 `lastSlot` 未被推进
+- 明细去重：5 轮 inactive 只剩 1 条，2 笔真到账完整保留、金额合计正确
+- 全量回归绿（341 js 语法 / 服务端导入 / 死代码 49 行 / 客户端求值 / apply 指纹）
