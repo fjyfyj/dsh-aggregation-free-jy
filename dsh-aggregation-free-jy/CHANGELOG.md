@@ -1,0 +1,198 @@
+# 变更记录
+
+## 1.0.0 — 2026-11-23
+
+第一个独立身份版本。**只改身份，不动逻辑**：功能与 `dsh-providers-fjy@2.29.261118` 逐字一致（`lib/` 目录 diff 为空）。
+
+### 身份改动（6 处）
+
+| # | 文件 | 改动 |
+|---|---|---|
+| 1 | `package.json` | `name` → `dsh-providers-jy`；`version` → `1.0.0`；`description` / `author` / `keywords` 重写；删 `repository` |
+| 2 | `package.json` | `scripts` 清空（原先的 `tsc` / `scripts/*.mjs` / `plugin-src` 构建链在本机不存在，保留会让 `npm pack` 因 `prepare` 失败而打不出包） |
+| 3 | `package.json` | `files` 改为 `lib` / `locale/*.json` / `cordis.patch.yml` / `README.md` / `icon.svg` / `docs`（原先指向不存在的 `docs/DETAIL.md`） |
+| 4 | `cordis.patch.yml` | `name` → `dsh-providers-jy`；**行 id `codearts-auth` 保持不变**（它是其它 patch 引用本行的锚点） |
+| 5 | `lib/client/jet-hub.js:2` | bundle `id` → `dsh-providers-jy` |
+| 6 | `lib/client/jet-hub.js:2668` / `:21100` | `PLUGIN_ID`、`plugins.bundle.config` slot `key` → `dsh-providers-jy` |
+
+### 刻意不动
+
+`SCHEMA='dsh-providers-fjy/...'`（8 处）、`Symbol.for('dsh-providers-fjy/loginNeedsExternalAction')`、客户端 `LEDGER_TAB_ID='dsh-providers-fjy/ledger'`、`lib/index.js` 导出的插件名 `codearts-auth`。
+
+理由：数据文件名不由包名派生、读取不按 schema 过滤 → 改名不影响已有账号/积分/账本；`LEDGER_TAB_ID` 被侧栏座位配置引用；插件名与行 id 决定热加载做法（`include:codearts-auth`），单独改没有收益。
+
+### 为什么这 5 处必须一起改
+
+`@deepseek-ai/dsh-client-modules` 用**包名**当客户端模块注册键：`import(specifier)` → `graphRows.get(id)`，bundle 的 `id` 必须等于该行 id；`plugins.bundle.config` slot 也按 `entryKey: pkg.name` 派发。少改一处 → 客户端模块找不到注册项，控件（胶囊/面板）直接消失。
+
+### 验证
+
+- 341 个 `lib/**/*.js` 全部 `node --check` 通过。
+- 身份一致性脚本：`package.json` / `cordis.patch.yml` / bundle `id` / `PLUGIN_ID` / slot `key` 五处同名。
+- `npm pack --ignore-scripts`：4.3 MB / 352 文件；无 `node_modules`、`.bak`、`.tmp`、凭据、绝对路径。
+- pnpm 安装 tgz 到空工程 → `dsh-providers-jy@1.0.0` 装上，`import.meta.resolve` 两个 exports 都对。
+- 补齐 peer 后真实 `import` → 顶层求值成功，导出 `Config/apply/inject/makeReadImage/.../name/probeById`。
+- 用包内代码起网关（`DSH_OPENAI_GATEWAY_PORT=18326`）→ `/ui` 返回 504 744 字节、含「账号中枢」。
+
+### 未验证（需要 App 重启才能做）
+
+侧栏出现、RPC 实调、真机网关 8326、各渠道重新登录。见 `tools/switch-to-jy.sh` 与 `tools/rollback.sh`。
+
+## 1.1.0 — 2026-11-23
+
+### 删掉客户端 bundle 的死代码（−12 346 行，−58.2%）
+
+`lib/client/jet-hub.js`：21 210 行 → 8 864 行；1.15 MB → 0.61 MB。
+
+做法：`tools/verify/dead-code.mjs` 从 bundle 的唯一入口出发做可达性分析（顶层作用域 = factory 体；根 = `apply` / `inject` / `name` / `module.exports` 那条导出语句），把「从入口永远走不到」的 273 条顶层声明整条删除，并连带吞掉紧挨在上的注释块。
+
+删掉的主体是**旧 React 面板子树**：`JetHubPage`（1 221 行）、`ProviderPanel`（2 720 行）、以及它们的 20 多个子组件、旧设置弹窗、旧模型选择器、旧排序/拖拽辅助函数。当前界面走的是 `JetHubPanelEntryCard` + iframe(`/ui/zhishu.html`)，这条链完全没动。
+
+### 为什么敢删（四道校验，全部通过）
+
+1. **可达性**：从 `apply` 出发 298 条声明可达，273 条不可达；不可达里没有 `apply` 的任何出边。
+2. **悬空引用扫描**：删掉的 273 个名字在删完的文件里**一次都不再出现** —— 不存在「活代码引用了被删符号」。
+3. **副作用审查**：逐条看被删语句的初始化表达式，全部是 `Object.freeze([...])`、`__toESM(require("react"))`、`withErrorBoundary(...)` 这类纯构造，没有会执行注册/写入的语句。
+4. **行为对齐**：用记录型 mock ctx 跑 `apply()`，删前删后日志**逐行一致**（23 条：2 effect / 6 slots.inject / 5 slots.register / 3 ctx 属性 / 2 rpc），指纹同为 `ebcdce2d4d43acec`；bundle 在模拟宿主里仍能求值，导出面仍是 `apply` / `inject` / `name`。
+
+
+### 与 1.0.0 的差异只有删除
+
+`diff` 两个版本的 `jet-hub.js`：**新增 0 行、删除 12 346 行**；样式字符串 `STYLES`（171 125 字符）**逐字相同**，所以外观零风险。
+
+基线留档：`tools/verify/baseline/apply-log.v1.0.0.txt`、`tools/verify/baseline/deadcode.v1.0.0.txt`。
+
+### 没动
+
+服务端 `lib/*.js` 一行未改；`lib/ui/zhishu.html` 未改；胶囊样式（`--capv` 55 处、`dim-jh-cap` 134 处）与删前逐字相同。
+
+## 1.2.0 — 2026-11-23
+
+### `/dsh/channels` 打开慢：串行拉目录 → 并发（6.9s → 待实测）
+
+根因：`channels()` 对 23 个未冻结渠道**串行** `await ctx.llm.listModels()`。缓存过期/上游慢时每个会真打网络（30s 级超时闸门），串行 = 耗时相加。实测基线 `/dsh/channels` 5 次平均 **6.91s**，其余接口均毫秒级 —— 这是打开账号中枢界面慢的全部来源。
+
+改法：`lib/index.js` 的 `channels()` 一个函数内部，`for...of` + `push` 改为 `Promise.all(channelDefs.map(async (d, di) => ...))` + 定长数组按索引写入保序。循环体逻辑逐字未动。
+
+并发安全依据：
+- `RemoteCatalogGate` 自带 `inFlight` 并发去重（就是为并发设计的）。
+- `acctBalBusy.add/delete` / `acctBal.get` 同步原子，JS 单线程无竞态。
+- `refreshAccountBalance` 本就是 fire-and-forget 设计，并发调用是它的正常用法。
+- 失败渠道的 `undefined` 槽位用 `filter` 去掉，与串行版「整条跳过」逐字同义；顺序按 registry 索引保持不变（前端依赖顺序）。
+
+**注意：这次提速只是"并发等待"，不是"渐进式填充"。** 界面仍需等所有渠道返回才整体渲染，只是从 6.9s 降到约 1~2s。真正的秒开（骨架先出、模型名后填）是方案 B，未做。
+
+回归：语法/Mock/导出/死代码/客户端 apply 指纹全过；真机隔离比对与耗时见下方实测。
+
+## 1.3.0 — 2026-11-23
+
+### 方案 B 秒开：渠道骨架先渲染，模型目录后台补齐
+
+延续 1.2.0 的并发优化。1.2.0 已把 `/dsh/channels` 从 6.9s 降到冷启 3.5s / 日常 1.2~1.8s；但首屏必须等全部渠道的模型目录拉完才渲染，冷启动仍要等 3.5s。方案 B 把这一步也去掉：
+
+**后端**（`lib/index.js` + `lib/openai-gateway/server.js`）
+- `channels(options)` 支持 `options.skeleton`：跳过两处上游目录加载（`ctx.llm.listModels` / `adapter.listAllModels`），只返回账号/余额/开关/今日用量等骨架字段。非 skeleton 路径逐字不变。
+- 新增 HTTP 路由 `GET /dsh/channels/skeleton`。老 bridge 无 skeleton 能力时回退完整 channels。
+
+**前端**（`lib/ui/zhishu.html`）
+- `bootLive()` 的 t2 改为两段：先 `/channels/skeleton` 毫秒级渲染整页（模型此刻为空），`done.ch=1` 让首屏不再等；后台再拉完整 `/channels`，回来后整体 apply 覆盖，把模型名/列表补齐。补模型失败保留骨架、内容不丢。
+- 老后端没有 skeleton 端点（404）时 catch 回退到原来的完整 `/channels`。
+- `loadChannels()`（DOMContentLoaded 那条）也改走 skeleton，去掉一次重复的慢请求。
+
+**实测**（隔离环境真实启动）：
+- `/channels/skeleton`：0.005~0.035s（对比完整端点冷启 3.5s）
+- 骨架与完整的**非模型字段差异 0**，渠道数 31、顺序一致
+- 有账号的 opencode 渠道：完整 models=9、骨架 models=0（证明 skeleton 只清模型、其余不动）
+
+**体验**：进去立刻看到所有渠道卡片/账号/余额/用量；模型名在 0.5~3s 内逐个补齐，不阻塞操作。冷启动最明显，缓存热时几乎瞬间。
+
+**安全**：只动 channels 周边（骨架端点 + 前端两段加载），未碰 cordis.patch.yml / bundle id / 插件加载链 / 任何注册不变式。工作区与线上安装副本的硬链已全部打破，改动不会串到线上。
+
+tgz 产物见 `dsh-providers-jy-1.3.0.tgz`。
+
+## 1.3.1 — 2026-11-23
+
+### 真正的「正在加载账号中枢」卡顿：gateway.getEnabled 跳过目录采集
+
+排查纠正：用户说的慢是点开插件时客户端 iframe 的「正在加载账号中枢…」占位，不是页面内渠道列表。该占位消失条件 = `ZhishuFrame` 的 `rpcCall("gateway.getEnabled")` 返回（jet-hub.js:5609）。这个 RPC 里 `collectGatewayCatalog` 冷启全量拉所有渠道目录（实测 `/v1/models` 6.9s），才是几秒卡顿的真凶——与 channels/方案 A/B 无关。
+
+改法（只加可选分支，设置页完整调用不变）：
+- `jet-hub-rpc.js`：`gateway.getEnabled` 支持 `payload.light`，light 时 `models: []`，跳过目录采集。该 RPC 全仓只有 ZhishuFrame 一处调用，设置页网关模型走独立 HTTP 端点、不读此字段，零损失。
+- `client/jet-hub.js`：`ZhishuFrame` 调用改传 `{ light: true }`。
+
+验证：静态确认 light 分支绕过 collectGatewayCatalog；客户端求值/apply 指纹 `ebcdce2d4d43acec` 无回归；两个文件语法通过。真机 RPC 通道因认证方式无法在隔离环境直接打，靠因果链 + 静态证据（向用户如实说明）。
+
+回滚点：`/root/workspace/_backups/20261123-232313_light模式前/restore.sh`。
+
+## 1.4.0 — 2026-11-24
+
+### 包名与界面品牌彻底独立
+
+- **包名**：`dsh-providers-jy` → `dsh-aggregation-free-jy`。身份链五处同步：package.json.name、cordis.patch.yml.name、客户端 bundle id / PLUGIN_ID / plugins.bundle.config slot key。
+- **界面品牌**：所有用户可见的 `FJY First!` → `JY First!`（客户端 7 处：报错文案、providerLabel 默认、账号为空提示、侧栏 label、设置 section label、GUIDE_TITLE、CARD_DESC；面板 zhishu.html 品牌 tag + logo title）；插件管理器列表标题 `locale/*.json meta.title` 的 `Jet Hub` → `JY First!`。
+
+**刻意保留**（内部标识，用户不可见，改了破坏兼容）：Cordis fiber 名 `codearts-auth`、patch 行 id `codearts-auth`、所有 SCHEMA（`dsh-providers-fjy/*` 与 `dsh-codearts-auth/*`）、`Symbol.for('dsh-providers-fjy/loginNeedsExternalAction')`、`LEDGER_TAB_ID`、`fjy-` 设备 key 前缀、所有作为渠道业务 id 的 `codearts`（CodeArts 华为云渠道）。
+
+**验证**：341 个 js 语法全过；身份五处一致、patch 锚点保留；内部标识/渠道标识未误伤；客户端 bundle 用新 id 求值 OK；apply 注册日志 diff 仅一行（slot key 换新名），无结构变化；服务端回归全绿（死代码仍 49 行）。两个子代理独立排查结论一致。
+
+切换：`tools/switch-to-aggregation.sh`（--dry 已过）；回滚 `tools/rollback-aggregation.sh <回滚点>`；重启后 `tools/verify-aggregation.sh`。
+
+### 1.4.0 附加修复：领取界面反复刷新（inactive-only 渠道不该重试）
+
+**现象**：QODER / WorkBuddy 国际版显示「未开启」（其实账号没禁用），但自动签到每分钟退避重试、每次还是那样，领取详情「积分今日」数字反复跳。
+
+**根因**：渠道层故意把"上游无可领活动"归成 inactive 而非 failed（设计上就是为了避免重试，`credits.js` 注释明确）。但 `computeClaimSummary` 汇总时丢掉了 inactive 的原因，`auto-checkin.js` 的 `lagging` 判定没把"inactive-only（有账号但全无可领）"排除 → 判成待补 → 退避重试死循环。
+
+**修法**（3 处小改）：
+- `qoder-credits.js`：仅「等今天 10:00 刷新」那类 inactive 加 `coversToday:false`（结构化信号）。
+- `jet-hub-rpc.js`：`computeClaimSummary` 新增 `inactiveRetryable` 计数（coversToday===false 的 inactive）。
+- `auto-checkin.js`：`coversToday===0 && claimed===0 && alreadyClaimed===0 && inactiveRetryable===0` 的渠道归入 `unretryable`，不进待补。
+
+**效果**：WorkBuddy 那种"当天没活动"不再重试；Qoder"等刷新"仍保留重试（不漏领）；Qoder"未开通"（要用户去官方客户端）也不再空转。界面文案「未开启」按用户要求暂不改。
+
+**验证**：computeClaimSummary 四场景（mock）字段正确；auto-checkin 集成 mock 三场景——A: inactive-only 不写 pendingSlot（不重试）/ B: 等刷新保留 pendingSlot（重试）/ C: 全 inactive 走退避不待补；全量回归绿。
+
+## 1.4.1 — 2026-11-24
+
+### 修复：领取详情里同一条「+0 / −0」记录被无限追加
+
+**现象**（用户实测）：领取详情「积分」区出现 `−0` 记录、「领取」区出现 `+0` 记录，每隔几分钟多一条，越积越多；两个渠道（QODER、WorkBuddy 国际版）反复如此。
+
+**两个独立缺陷叠加**：
+
+1. **明细账无条件堆叠**（`lib/jet-hub-rpc.js` → `lib/records-ledger.js`）
+   `recordClaimOutcomes` 对**所有** outcome 都写一条 90 天明细（含 `inactive`）。自动签到每轮重试都会再调一次 claim，于是同一账号每轮多一条 `amount: 0` 的记录；`claims.detail` 又是**按条重建**回执 ⇒ `inactive` 计数按条累加，2 个账号会显示成 10 次「未开启」。
+   修法：`recordDetail` 新增 `dedupeBy` 去重键；`inactive` / `failed` 这类**恒为 0 金额的状态**按「渠道+账号+状态」覆盖旧条；真到账（`claimed` / `already-claimed`）不传键，逐笔保留（金额不同，合并会算错）。
+
+2. **「不可领」不跨轮次记忆**（`lib/auto-checkin.js`）
+   上一版（1.4.0）把 inactive-only 渠道排除出了 `lagging`，但没有**记下来**。于是每一轮退避重试仍然重新 claim 它们——网络请求照发、明细照写。
+   修法：新增持久化字段 `unretryableSlots`（与 `providerSlots` **分开**，混用会把「全都没活动」误判成「今天已跑完」并推进水位线 ⇒ 漏领一整天）；`proven.size === 0` 的早退分支也补上写入。
+
+**覆盖范围**：不只这两个渠道。全仓返回 `inactive` 的还有 `codearts`（2 处）、`codely`、`doubao`、`lobsterai`（2 处）、`qoder`（未开通/无活动/等刷新 3 种）。修复做在 auto-checkin 与明细层，对全部渠道生效。
+
+**保留的例外**：Qoder 的「等今天 10:00 刷新」inactive 带 `coversToday:false` → `inactiveRetryable` 计数 → 仍参与退避重试（不重试会当天漏领）。其余 inactive 一律不重试。
+
+**验证**：
+- `computeClaimSummary` 4 场景（工作Buddy 无活动 / Qoder 等刷新 / Qoder 未开通 / 正常领取）字段正确
+- auto-checkin 多轮 mock：workbuddy 第 1 轮打 1 次、第 2~4 轮 **0 次**；qodercn 每轮仍重试（设计如此）
+- `proven.size===0` 边界：3 轮内每渠道仅 1 次 claim，且 `lastSlot` 未被推进
+- 明细去重：5 轮 inactive 只剩 1 条，2 笔真到账完整保留、金额合计正确
+- 全量回归绿（341 js 语法 / 服务端导入 / 死代码 49 行 / 客户端求值 / apply 指纹）
+
+## 1.4.2 — 2026-11-24
+
+### 领取详情抽屉默认打开「今日」
+
+用户要求：进插件点「详情」→ 用量 / 积分 / 领取三个页签，默认应停在**今天**，不要每次都是「近 7 日」。
+
+改动（仅 `lib/ui/zhishu.html`，2 处）：
+- `var DT='usage', DR=7, ...` → `DR=1`（详情抽屉默认范围 = 今日）
+- 抽屉范围 chips：`data-dr="1">今日` 改为默认 active，`近 7 日` 去掉 active
+
+**主页面柱状图保持近 7 日不变**（用户明确要求：那个柱状图本来就是看 7 天趋势的）。
+
+抽屉内三页签（用量 / 积分 / 领取）共用同一个 `DR` 变量，故三处默认一起变成「今日」（符合用户描述）。
+
+`RFROM` 已有 `1:1` 映射、`rangeName()` 已有 `DR===1 → '今日'` 分支，无需额外补；`fromIdx()` 对 `DR=1` 返回 `DS.length-1`（只取最后一天 = 今天），过滤逻辑正确。
+
+验证：10 个 script 块语法全过；主页 `rangeKey='7'`、chip、图表标题「近 7 日」全部保持原样。

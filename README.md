@@ -1,6 +1,6 @@
 # DSH 插件集
 
-本仓库包含 DSH（DeepSeek Harness）Cordis 插件。当前主推 **`dsh-providers-jy`** —— 一个账号/额度聚合中枢 + 本地 OpenAI 兼容网关；另两个 `dsh-our-free-model*` 是早期改造版，作为历史存档保留。
+本仓库包含 DSH（DeepSeek Harness）Cordis 插件。当前主推 **`dsh-aggregation-free-jy`**（界面品牌 **JY First!**） —— 一个账号/额度聚合中枢 + 本地 OpenAI 兼容网关；另两个 `dsh-our-free-model*` 是早期改造版，作为历史存档保留。
 
 ---
 
@@ -8,13 +8,13 @@
 
 | 目录 | 状态 | 说明 |
 |---|---|---|
-| **`dsh-providers-jy/`** | ✅ 当前版本 **1.3.1** | 主推插件：31 家渠道聚合、多账号池、自动签到、用量账本、网关秒开面板 |
+| **`dsh-aggregation-free-jy/`** | ✅ 当前版本 **1.4.2** | 主推插件：31 家渠道聚合、多账号池、自动签到、用量账本、网关秒开面板 |
 | `dsh-our-free-model/` | 📦 历史存档 | 基于 `@ebony-vinyl/dsh-our-free-model` 2.7.4 的改造版 |
 | `dsh-our-free-model-balance-zxp/` | 📦 历史存档 | 早期余额徽标插件 |
 
 ---
 
-## 主推插件：dsh-providers-jy
+## 主推插件：dsh-aggregation-free-jy
 
 ### 作用
 
@@ -38,17 +38,17 @@
 
 ```bash
 # 方式一：tgz（分发给别的手机）
-dsh plugin --profile web add /path/to/dsh-providers-jy-1.3.1.tgz
+dsh plugin --profile web add /path/to/dsh-aggregation-free-jy-1.4.2.tgz
 
 # 方式二：本地目录（开发机，改完重启生效）
-dsh plugin --profile web add file:/root/workspace/dsh-providers-jy
+dsh plugin --profile web add file:/path/to/dsh-providers-jy
 ```
 
 安装后在 `cordis.patch.yml` 确保有：
 
 ```yaml
 - id: codearts-auth
-  name: 'dsh-providers-jy'
+  name: 'dsh-aggregation-free-jy'
 ```
 
 然后**完全重启 DSH**（不是刷新网页）。
@@ -64,8 +64,11 @@ dsh plugin --profile web add file:/root/workspace/dsh-providers-jy
 - **1.2.0** 渠道列表串行改并发（6.9s → 1~2s）
 - **1.3.0** 秒开骨架端点（渠道数据毫秒级，模型后台补齐）
 - **1.3.1** 修复「正在加载账号中枢」卡顿（网关状态 RPC 跳过冷启全量目录采集，实测提速 10 倍+）
+- **1.4.0** 包名改为 `dsh-aggregation-free-jy`，界面品牌统一为 `JY First!`
+- **1.4.1** 修领取详情 `+0`/`−0` 记录无限追加（inactive 去重 + 不可领跨轮记忆）
+- **1.4.2** 领取详情抽屉默认打开「今日」（主页面柱状图保持近 7 日）
 
-详见 `dsh-providers-jy/CHANGELOG.md`。
+详见 `dsh-aggregation-free-jy/CHANGELOG.md`。
 
 ---
 
@@ -104,4 +107,4 @@ dsh plugin --profile web add file:/root/workspace/dsh-providers-jy
 
 ## 许可
 
-`dsh-providers-jy` 为 MIT（见其 `LICENSE`）。历史存档插件的改造部分基于上游项目，上游版权归原作者所有，请遵守原项目许可。
+`dsh-aggregation-free-jy` 为 MIT（见其 `LICENSE`）。历史存档插件的改造部分基于上游项目，上游版权归原作者所有，请遵守原项目许可。
