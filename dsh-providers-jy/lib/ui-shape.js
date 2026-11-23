@@ -1,0 +1,197 @@
+/**
+ * 账号中枢接口的**形状层**：把插件内部的账号/渠道对象翻译成前端要的字段。
+ *
+ * ## 为什么要单独一层
+ *
+ * 前端（`lib/ui/zhishu.html`）按《接口对接规范》消费字段，插件内部的对象形状与之
+ * 不同（`accountCount` vs `accounts`、`balance` vs `pts`…）。翻译只留这一份实现，
+ * 装配层只做「取数据 + 调本文件」，避免两处各拼一次（本仓红线）。
+ *
+ * ## 诚实原则（用户 2026-11-20 定案：不许有假数据）
+ *
+ * - 账号级积分**插件里没有存**（余额只有渠道级快照）⇒ `pts` 给 0，`buckets` 给 `[]`，
+ *   让前端显示空态，**绝不编一个数**；
+ * - 账号状态由真实字段推导（`enabled` / `policyBlocked` / `modelRateLimits` 是否过期），
+ *   推不出来就是 `ok`，不臆造错误原因；
+ * - `reason.at` 只有在能取到真实时刻时才写，取不到就给空串。
+ *
+ * @module lib/ui-shape.js
+ */
+
+/** 账号级错误码 → 前端「怎么修」按钮类型。 */
+const FIX_BY_CODE = {
+  AUTH_EXPIRED: 'relogin',
+  AUTH_INVALID: 'relogin',
+  RATE_LIMITED_429: 'retry',
+  QUOTA_EMPTY: 'refill',
+  BANNED: 'manual',
+  UPSTREAM_5XX: 'retry',
+  CONFIG_MISSING: 'config',
+  MANUAL_OFF: 'manual',
+  UNKNOWN: 'retry',
+};
+
+/** 毫秒 → `YYYY-MM-DD HH:mm`（UTC+8，前端只做展示）。 */
+export function formatStamp(ts) {
+  const n = Number(ts);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  const t = new Date(n + 8 * 3600 * 1000);
+  const p = (v) => String(v).padStart(2, '0');
+  return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())}`;
+}
+
+/** 毫秒 → `YYYY-MM-DD`（UTC+8）。 */
+export function formatDay(ts) {
+  const n = Number(ts);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  const t = new Date(n + 8 * 3600 * 1000);
+  const p = (v) => String(v).padStart(2, '0');
+  return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}`;
+}
+
+/** 造一条 reason（`fix` 由 code 查表，查不到按 retry）。 */
+export function makeReason(code, msg, at) {
+  const key = typeof code === 'string' && code !== '' ? code : 'UNKNOWN';
+  return { code: key, msg: String(msg ?? ''), at: formatStamp(at), fix: FIX_BY_CODE[key] ?? 'retry' };
+}
+
+/**
+ * 账号状态推导（`ok` / `warn` / `err` / `off`）。
+ *
+ * 顺序即优先级：**手动停用** > 手动记录的失败 > 上游封禁 > 限流中 > 正常。
+ * 手动停用排第一是因为它是用户的显式意志，其余都是上游事实；两者同时存在时
+ * 告诉用户「你停用了它」比「它被限流」更有用。
+ */
+export function accountStateOf(entry, now = Date.now()) {
+  if (entry === null || typeof entry !== 'object') return { st: 'off', reason: makeReason('MANUAL_OFF', '账号条目缺失', now) };
+  if (entry.enabled === false) {
+    return { st: 'off', reason: makeReason('MANUAL_OFF', entry.offManual === true ? '已手动停用' : '已停用', entry.panelOffAt ?? now) };
+  }
+  const recorded = entry.panelReason;
+  if (recorded !== null && typeof recorded === 'object' && typeof recorded.code === 'string') {
+    return { st: 'err', reason: makeReason(recorded.code, recorded.msg, recorded.at) };
+  }
+  if (entry.policyBlocked === true || entry.banned === true) {
+    return { st: 'err', reason: makeReason('BANNED', '上游判定账号封禁', entry.panelBlockedAt ?? 0) };
+  }
+  const limits = entry.modelRateLimits;
+  if (limits !== null && typeof limits === 'object') {
+    let soonest = 0;
+    for (const resetAt of Object.values(limits)) {
+      const ms = Number(resetAt);
+      if (Number.isFinite(ms) && ms > now && (soonest === 0 || ms < soonest)) soonest = ms;
+    }
+    if (soonest !== 0) return { st: 'warn', reason: makeReason('RATE_LIMITED_429', '上游返回 429，本小时配额已打满', soonest) };
+  }
+  return { st: 'ok', reason: null };
+}
+
+/** 最早到期那一批占全额的比例（给进度条用；无到期批次返回 0）。 */
+export function nearestExpiringShare(buckets, total) {
+  if (!Array.isArray(buckets) || total <= 0) return 0;
+  let soonest = null;
+  for (const b of buckets) {
+    if (typeof b?.until !== 'string' || b.until === '') continue;
+    if (soonest === null || b.until < soonest) soonest = b.until;
+  }
+  if (soonest === null) return 0;
+  const sum = buckets.filter((b) => b.until === soonest).reduce((n, b) => n + Number(b.amount ?? 0), 0);
+  return Math.min(total, Math.max(0, sum));
+}
+
+/**
+ * 单个账号 → 前端形状。
+ *
+ * @param entry  账号池条目（`nickname` / `credentialRef` / `expiresAt` …）
+ * @param opts.claimedByName  `Map<nickname, 今日已领积分>`（来自领取流水，没有就不给 clm）
+ */
+export function shapeAccount(entry, opts = {}) {
+  const now = Number.isFinite(Number(opts.now)) ? Number(opts.now) : Date.now();
+  const state = accountStateOf(entry, now);
+  const id = String(entry?.id ?? '');
+  const name = String(entry?.nickname ?? '') || id;
+  const claimedRaw = opts.claimedByName?.get?.(name) ?? opts.claimedByName?.get?.(id) ?? 0;
+  // 领取流水现在给的是 `{ amount, done }`；旧的纯数字形态继续支持。
+  const claimedAmount = typeof claimedRaw === 'object' && claimedRaw !== null
+    ? Number(claimedRaw.amount ?? 0) : Number(claimedRaw);
+  const claimedDone = typeof claimedRaw === 'object' && claimedRaw !== null
+    ? claimedRaw.done === true : claimedAmount > 0;
+  const claimStatus = typeof claimedRaw === 'object' && claimedRaw !== null && typeof claimedRaw.status === 'string'
+    ? claimedRaw.status : (claimedAmount > 0 ? 'ok' : null);
+  // 账号级余额来自装配层的缓存（`GET /channels` 顺手回填），查不到就是 0 + 空桶：
+  // 显示空态，绝不编数（用户 2026-11-20 定案）。
+  const pts = Number.isFinite(Number(opts.pts)) ? Number(opts.pts) : 0;
+  const buckets = Array.isArray(opts.buckets) ? opts.buckets : [];
+  const bucketSum = buckets.reduce((n, b) => n + Number(b?.amount ?? 0), 0);
+  return {
+    id,
+    name,
+    cred: String(entry?.credentialRef ?? ''),
+    st: state.st,
+    pts,
+    exp: formatDay(entry?.expiresAt),
+    // 进度条百分比：有余额包就按「最早到期那批」占全额的比例，没有就 0。
+    pct: bucketSum > 0 ? Math.min(100, Math.max(0, Math.round(((bucketSum - nearestExpiringShare(buckets, bucketSum)) / bucketSum) * 100))) : 0,
+    buckets,
+    bench: entry?.bench === true,
+    benchAt: Number.isFinite(Number(entry?.benchAt)) && Number(entry?.benchAt) > 0 ? Number(entry.benchAt) : null,
+    offManual: entry?.offManual === true,
+    clm: Number.isFinite(claimedAmount) ? claimedAmount : 0,
+    // 今天确实领过（含「上游说已签到、但没给金额」的那种）⇒ 前端显示「已领取」而不是「未领取」
+    claimedToday: claimedDone,
+    // 今日领取的真实结局：ok / already / inactive / failed / null（没跑过）
+    claimStatus,
+    ...(state.reason === null ? {} : { reason: state.reason }),
+  };
+}
+
+/** 渠道级账号计数（`ok/warn/err/off`），入参是账号池条目数组。 */
+export function countAccountStates(entries, now = Date.now()) {
+  const out = { accounts: 0, ok: 0, warn: 0, err: 0, off: 0, bench: 0 };
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    out.accounts += 1;
+    const { st } = accountStateOf(entry, now);
+    if (st === 'ok') out.ok += 1;
+    else if (st === 'warn') out.warn += 1;
+    else if (st === 'err') out.err += 1;
+    else out.off += 1;
+    if (entry?.bench === true) out.bench += 1;
+  }
+  return out;
+}
+
+/** 渠道对象的基础形状（`/channels` 与 `/stats/overview` 共用同一条口径）。 */
+export function shapeChannelBase({ id, name, on, unit, pts, tk }) {
+  return {
+    id: String(id),
+    name: String(name ?? id),
+    on: on !== false,
+    unit: typeof unit === 'string' && ['pts', 'tok', 'money'].includes(unit) ? unit : 'pts',
+    tk: Number.isFinite(Number(tk)) ? Number(tk) : 0,
+    pts: Number.isFinite(Number(pts)) ? Number(pts) : 0,
+  };
+}
+
+/** 前端的渠道选项开关默认值（`opts` 不可缺，缺了前端按这个渲染）。 */
+export const DEFAULT_CHANNEL_OPTS = Object.freeze({ hdr: true, skip: true, strict: false });
+
+/** 补齐 `opts`：只认真正的布尔，缺省回落默认值。 */
+export function shapeChannelOpts(raw) {
+  const row = raw !== null && typeof raw === 'object' ? raw : {};
+  return {
+    hdr: typeof row.hdr === 'boolean' ? row.hdr : DEFAULT_CHANNEL_OPTS.hdr,
+    skip: typeof row.skip === 'boolean' ? row.skip : DEFAULT_CHANNEL_OPTS.skip,
+    strict: typeof row.strict === 'boolean' ? row.strict : DEFAULT_CHANNEL_OPTS.strict,
+  };
+}
+
+/** CSV 单元格转义（含逗号/引号/换行时加引号并翻倍内部引号）。 */
+export function csvCell(value) {
+  const text = value === null || value === undefined ? '' : String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** 二维数组 → CSV 文本（不带 BOM，BOM 由服务端加）。 */
+export function toCsv(rows) {
+  return (Array.isArray(rows) ? rows : []).map((row) => (Array.isArray(row) ? row : []).map(csvCell).join(',')).join('\r\n');
+}
