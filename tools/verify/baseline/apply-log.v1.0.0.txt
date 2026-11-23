@@ -1,0 +1,23 @@
+effect:jet-hub: install styles
+effect:jet-hub: zcode 内部载体贡献循环
+slots.inject:main
+slots.register:main:jet-hub
+slots.register.component:JetHubMainPanel
+ctx.get-prop:inject
+call:ctx.inject
+slots.inject:sidebar.panellist
+slots.register:sidebar.panellist:jet-hub
+slots.register.component:JetHubSidebarIcon
+slots.inject:settings.section
+ctx.get-prop:inject
+ctx.get-prop:inject
+call:ctx.inject
+slots.inject:conversation.input.model.label
+slots.register:conversation.input.model.label
+slots.register.component:ModelLabel
+slots.inject:plugins.bundle.config
+slots.register:plugins.bundle.config:dsh-providers-jy
+slots.register.component:PanelErrorBoundary
+slots.inject:conversation.input.right
+slots.register:conversation.input.right:jet-hub-usage
+slots.register.component:PanelErrorBoundary

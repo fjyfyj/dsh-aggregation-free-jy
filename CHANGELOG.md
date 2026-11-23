@@ -37,3 +37,26 @@
 ### 未验证（需要 App 重启才能做）
 
 侧栏出现、RPC 实调、真机网关 8326、各渠道重新登录。见 `tools/switch-to-jy.sh` 与 `tools/rollback.sh`。
+
+## 1.1.0 — 2026-11-23
+
+### 删掉客户端 bundle 的死代码（−12 346 行，−58.2%）
+
+`lib/client/jet-hub.js`：21 210 行 → 8 864 行；1.15 MB → 0.61 MB。
+
+做法：`tools/verify/dead-code.mjs` 从 bundle 的唯一入口出发做可达性分析（顶层作用域 = factory 体；根 = `apply` / `inject` / `name` / `module.exports` 那条导出语句），把「从入口永远走不到」的 273 条顶层声明整条删除，并连带吞掉紧挨在上的注释块。
+
+删掉的主体是**旧 React 面板子树**：`JetHubPage`（1 221 行）、`ProviderPanel`（2 720 行）、以及它们的 20 多个子组件、旧设置弹窗、旧模型选择器、旧排序/拖拽辅助函数。当前界面走的是 `JetHubPanelEntryCard` + iframe(`/ui/zhishu.html`)，这条链完全没动。
+
+### 为什么敢删（四道校验，全部通过）
+
+1. **可达性**：从 `apply` 出发 298 条声明可达，273 条不可达；不可达里没有 `apply` 的任何出边。
+2. **悬空引用扫描**：删掉的 273 个名字在删完的文件里**一次都不再出现** —— 不存在「活代码引用了被删符号」。
+3. **副作用审查**：逐条看被删语句的初始化表达式，全部是 `Object.freeze([...])`、`__toESM(require("react"))`、`withErrorBoundary(...)` 这类纯构造，没有会执行注册/写入的语句。
+4. **行为对齐**：用记录型 mock ctx 跑 `apply()`，删前删后日志**逐行一致**（23 条：2 effect / 6 slots.inject / 5 slots.register / 3 ctx 属性 / 2 rpc），指纹同为 `ebcdce2d4d43acec`；bundle 在模拟宿主里仍能求值，导出面仍是 `apply` / `inject` / `name`。
+
+基线留档：`tools/verify/baseline/apply-log.v1.0.0.txt`、`tools/verify/baseline/deadcode.v1.0.0.txt`。
+
+### 没动
+
+服务端 `lib/*.js` 一行未改；`lib/ui/zhishu.html` 未改；胶囊样式（`--capv` 55 处、`dim-jh-cap` 134 处）与删前逐字相同。
