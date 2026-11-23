@@ -71,7 +71,7 @@
   "scripts": {},
   "type": "module",
   "types": "lib/types/index.d.ts",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "author": "fjy",
   "keywords": [
     "dsh",

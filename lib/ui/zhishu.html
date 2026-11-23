@@ -1520,8 +1520,8 @@ html,body{height:100%;overflow:hidden}
       <button class="seg-btn" data-dt="usage">用量</button>
     </div>
     <div class="range-row" id="dtRange">
-      <div class="rchip" data-dr="1">今日</div>
-      <div class="rchip active" data-dr="7">近 7 日</div>
+      <div class="rchip active" data-dr="1">今日</div>
+      <div class="rchip" data-dr="7">近 7 日</div>
       <div class="rchip" data-dr="30">近 30 日</div>
       <div class="rchip" data-dr="quarter">本季度</div>
       <div class="rchip" data-dr="all">全部</div>
@@ -3642,7 +3642,7 @@ if(CHANNELS.length){
     return true;
   };
 
-  var DT='usage', DR=7, RFROM={1:1,7:7,30:30,all:99};
+  var DT='usage', DR=1, RFROM={1:1,7:7,30:30,all:99};
   var CUS=null;                  /* 自定义区间：{f:起始日索引,t:结束日索引,label:'11/10 - 11/20'} */
   var ORDER=['credits','claim','usage'];
   var LN='all';                  /* 用量来源：all 总用量 / local 本机 / lan 局域网 */
