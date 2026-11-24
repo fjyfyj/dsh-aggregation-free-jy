@@ -67,6 +67,7 @@ import { QODER_BILLING_UTC_OFFSET_MS } from './model-queue.js';
 import { resolveJetHubHome } from './jet-hub-store.js';
 import { formatClaimGains } from './credits.js';
 import { descriptorOf } from './provider-registry.js';
+import { setIntlWebSessionEnabled } from './workbuddy-intl-activity.js';
 /** 独立文档的文件名（与 state.json / ui-preferences.json 同目录）。 */
 export const AUTO_CHECKIN_FILE = 'auto-checkin.json';
 const SCHEMA = 'dsh-codearts-auth/auto-checkin/v1';
@@ -99,6 +100,15 @@ const SLOT_RE = /^(\d{4}-\d{2}-\d{2})#([01]\d|2[0-3]):([0-5]\d)$/;
 /** 默认：打开 + 默认时段 + 无记录。 */
 export const DEFAULT_AUTO_CHECKIN = {
     enabled: true,
+    /**
+     * 国际版（www.workbuddy.ai）签到里那发「网页会话」开关，默认**关**。
+     *
+     * 为什么默认关：它会在用户账号里留下一个标题 `Hi` 的真实会话（可见副作用），
+     * 一个后台任务不该无人察觉地替用户造对话。原实现只认环境变量
+     * `DSH_WORKBUDDY_INTL_WEB_SESSION`，用户 2026-11-24 问「为什么不做个开关」，
+     * 这条就是那个开关的持久化位置（环境变量仍可覆盖，见 `workbuddy-intl-activity`）。
+     */
+    intlWebSession: false,
     times: [...DEFAULT_AUTO_CHECKIN_TIMES],
     jitterMinutes: 0,
     lastDate: '',
@@ -183,6 +193,9 @@ export function sanitizeAutoCheckin(raw) {
         // 「默认保持打开状态」相反。`'false'` / `0` 这些非布尔值一律按打开处理 ——
         // 它们不是用户点出来的值。
         enabled: record.enabled !== false,
+        // 与 `enabled` 相反：这里**只有显式 true 才算开**。它会在账号里留下真实会话，
+        // 脏数据 / 旧文档一律按关处理，不能靠「没写就是开」这种默认。
+        intlWebSession: record.intlWebSession === true,
         ...(record.modelscopeEnabled === false ? { modelscopeEnabled: false } : {}),
         times: sanitizeTimes(record.times),
         jitterMinutes: sanitizeJitter(record.jitterMinutes),
@@ -519,6 +532,7 @@ class FileAutoCheckinStore {
         writeFileSync(tmp, JSON.stringify({
             schema: SCHEMA,
             enabled: doc.enabled,
+            intlWebSession: doc.intlWebSession === true,
             modelscopeEnabled: doc.modelscopeEnabled,
             times: doc.times,
             jitterMinutes: doc.jitterMinutes,
@@ -755,6 +769,9 @@ export function nextRunDelayMs(nowMs, doc) {
 export function createAutoCheckin(deps) {
     const now = deps.now ?? (() => Date.now());
     let doc = deps.store.load();
+    // 启动即把国际版网页会话开关推给执行层：`workbuddy-intl-activity` 是纯函数模块，
+    // 不推的话「上次开着的开关重启后不生效」，而用户只会看到「我明明开了」。
+    setIntlWebSessionEnabled(doc.intlWebSession === true);
     let running = false;
     /** 在飞去重：`setEnabled(true)` 与启动排定可能同时想跑。 */
     let inflight = null;
@@ -1225,6 +1242,19 @@ export function createAutoCheckin(deps) {
             // ⚠️ 跑完必须 armNext()：否则「打开开关」这条路径不会排下一轮，
             //   10:05 打开的用户当天 21:00 那轮就永远不触发。
             void runIfDue().finally(() => { armNext(); });
+            return state();
+        },
+        /**
+         * 打开/关闭国际版「网页会话」那一发。
+         *
+         * ⚠️ 只落盘 + 更新内存，**立即广播给执行层**（`setIntlWebSessionEnabled`）：
+         * `workbuddy-intl-activity` 是纯函数模块，拿不到 store，故必须在这里推过去，
+         * 否则要等下次重启才生效（用户会以为开关没用）。
+         */
+        async setIntlWebSession(on) {
+            doc = { ...doc, intlWebSession: on === true };
+            await deps.store.save(doc);
+            setIntlWebSessionEnabled(doc.intlWebSession === true);
             return state();
         },
         async setTimes(times, jitterMinutes) {

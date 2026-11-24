@@ -67,7 +67,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { DEFAULT_IMAGE_LIMITS } from './images.js';
-import { OpenAiGatewayError, GATEWAY_SOURCE_KIND, convertTools, createGatewayMessage, gatewayToolResultBlock, parseModelRoute, partsFromContent, textFromContent, tokenValue, } from './messages.js';
+import { OpenAiGatewayError, GATEWAY_SOURCE_KIND, convertTools, createGatewayMessage, parseModelRoute, partsFromContent, textFromContent, tokenValue, } from './messages.js';
 import { normalizeUpstreamFailure } from './model-errors.js';
 // ⚠️ 复用 `src/sse.ts` 的**同一份**「工具名是否可用」判据（各适配器的
 // `resolveToolPairing` 用的是它）。自己再写一条 `name.length > 0` 必然漂移：
@@ -525,9 +525,19 @@ async function toMessages(input, provider, model, bridge, limits) {
             // {@link callIdAvailability}。
             if (!callIds.kept.has(callId) && callIds.dropped.has(callId))
                 continue;
-            messages.push(createGatewayMessage('user', [
-                gatewayToolResultBlock(callId, await outputParts(raw.output, bridge, limits)),
-            ], { kind: 'tool', callId: callId }));
+            // ⚠️⚠️ 与 Chat 路径（`messages.js` 的 `convertMessage` tool 分支）**同一份
+            // 形状**：必须产出 DSH 0.2.0 的一等 `role:'tool'` 消息，不能是
+            // `user` + `tool-result` 包裹块（≤0.1.6 历史形状，0.2.0 已删）。
+            // 旧写法让「手动添加的模型」（pi-ai / deepseek 宿主适配器）拿不到工具结果：
+            // pi-ai 静默丢成空 user 消息、deepseek 直接 UNSUPPORTED_CONTENT 报错。
+            // 完整依据见 `messages.js` 同名分支上的长注释；两个端点必须同口径。
+            messages.push({
+                id: randomUUID(),
+                role: 'tool',
+                toolCallId: callId,
+                content: await outputParts(raw.output, bridge, limits),
+                source: { kind: 'tool', callId: callId },
+            });
             continue;
         }
         if (type === 'reasoning') {

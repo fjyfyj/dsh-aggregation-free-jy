@@ -1,5 +1,176 @@
 # 变更记录
 
+## 1.6.5 — 2026-11-25
+
+### 1. 修「点链路步骤，选模型的格子闪一下就没了」（用户报障）
+
+根因是**两个抽屉同时开着**：`pickModel()` 直接给 `#modelSheet` 加 `show`，
+而底下的路由链路抽屉还开着。`.sheet` 全都是 `bottom:0` 的同一位置，
+选择器一出现就被压在下面 —— 用户看到的就是「闪一下」。
+
+第二个 / 第八个步骤时才炸，是因为链路内容变高、盖得最严。
+
+修法三处：
+
+- `pickModel()` 先 `closeSheets()` 再开选择器，**不叠层**；
+- 选完模型 `closeModelPicker(true)` 显式回到路由抽屉（原先 `below` 恒为空，
+  会连链路面板一起关掉）；
+- 加一步 / 换模型后的重绘只在**路由抽屉确实开着**时才跑。
+
+`v1.4.2` 没有这几行（`pickModel` 那版还是旧的叠层写法），所以另一台手机正常。
+
+### 2. 总览的账号数与总积分排除冻结渠道（用户要求）
+
+冻结 = 「管理渠道」里关掉（不连接、不领取、界面隐藏）。既然渠道都从界面消失了，
+它的积分和账号数不该还算在那个大数字里。
+
+- `/stats/overview`：`total` 只累加未冻结渠道；`accounts.total` 同样排除；
+- `/channels`：冻结渠道的 `accounts/* 状态计数` 与 `pts` 一律记 0 ——
+  否则会出现「卡片上有分、总积分里没有」的分叉。
+
+账号本身**不删**，解冻后立刻回来。实测冻结渠道里有一个 400 分的
+（`minimaxintl`），这条改动会把它从总积分里拿掉。
+
+⚠️ 「显示 / 隐藏」仍然只影响界面，**不影响**统计（用户 2026-11-25 明确区分）。
+
+## 1.6.4 — 2026-11-24
+
+### 国际版「网页会话」从隐藏环境变量变成面板开关（用户要求）
+
+原实现只认 `DSH_WORKBUDDY_INTL_WEB_SESSION=1` —— 一个只写在源码注释里的开关，
+用户问「为什么不做个开关？就隐藏的」。现在：
+
+- `auto-checkin.json` 新增 `intlWebSession`（默认 **false**，只有显式 true 才算开）；
+- 自动签到抽屉里多一行「国际版补一发网页会话」，保存时单独发一条 PATCH；
+- **环境变量仍有效，关系是「或」** —— 面板误关不会抹掉运维设的环境开关；
+- 启动时把开关推给执行层，避免「上次开着、重启后失效」。
+
+### 为什么国际版需要这一发
+
+实测（2026-11-24，账号 fjy54188）`POST /v2/billing/meter/checkin-activity-status` 返回：
+
+```json
+{"active":false,"today_checked_in":false,"streak_days":0,"daily_credit":100,"activity_name":""}
+```
+
+即**活动未开**（`active:false`、活动名为空）。这种情况下签到端点回 `41000`，
+积分改由「当日活跃」异步发放，而 `/v2/report` 上报与 `/activity/growth/streak` 只开连登、
+不进「当日活跃」计数 —— 只有 `POST /console/as/conversations/` 那一发才算。
+
+## 1.6.3 — 2026-11-24
+
+### 自检里把渠道明细直接铺出来（用户：别让我去点，点不出来）
+
+`/doctor` 那一行下面常驻一行胶囊，每枚一个渠道：账号数 + 异常角标（`停用N` / `冷却N` / `封N`）。
+不靠点击展开 —— 手机上的折叠交互既是多余的一步，也是这次「点也点不出来」的由来。
+
+```
+✓ 运行时诊断   24 个账号 · 冷却 1 · 被封 1 · 自动签到开
+   buddy 1   qodercn 2 · 停用1 冷却1   toter 4 · 封1   …
+```
+
+### 加页面构建戳，专治「你看到的不是新版 HTML」
+
+自检面板标题旁多一枚 `build 1.6.3` 小字。用户报「自检里没有运行时诊断那一行」时，
+一眼就能分出两种情况：**功能没做**（新版也是 9 条）还是**页面没刷**（戳还是旧的）。
+插件面板里的 iframe 不会因为插件重启而自动重载，这一枚戳就是给那种状态准备的。
+
+## 1.6.2 — 2026-11-24
+
+### 修 `/doctor` 500：`listAllAccounts()` 是 async，首版没 `await`
+
+真机第一次点自检就现形：`pool.listAllAccounts is not a function or its return value is not iterable`。
+原因是 `listAllAccounts()` 返回 Promise，`for (const account of pool.listAllAccounts())`
+把 Promise 塞进了 for...of。
+
+同一个坑在 `lib/index.js:1211` 已经踩过并留了注释，这版又复现了一次 —— 补 `await`，
+并给每条账号加了 `null/非对象` 守卫：单条脏数据只该损失那一条，不该让整份诊断 500。
+
+## 1.6.1 — 2026-11-24
+
+### `/doctor` 接进「自检」流程（用户要求：加到健康检测里）
+
+`lib/ui/zhishu.html` 的自检清单（`CHECKS`）新增一行 `运行时诊断`，排在「网关健康」之后：
+
+```
+✓ 网关健康      运行中 · 29 模型 / 31 供应商
+✓ 运行时诊断    24 个账号 · 冷却 2 · 被封 1 · 停用 1 · 自动签到开
+· 网关状态      …
+```
+
+**为什么加在自检里、而不是并进 `/health`**：
+
+- 自检是**按需**跑的一次性流程（用户点「自检」才逐条走），多一条不增加任何常驻开销；
+- `/health` 是页面加载时**自动跑一次**的那条，它只该回答「接口通不通」。把账号聚合塞进去，
+  一旦变慢就会被判成「接口连不上」—— 那条路径上已经有过 8 秒误判史（见 `health()` 里的注释）。
+- 结论：**健康 = 通不通，自检 = 里边是什么状态**，两件事分开。
+
+自检条目只报异常角标：冷却 / 被封 / 停用，正常的渠道行不刷屏。
+
+## 1.6.0 — 2026-11-24
+
+### `doctor` 扩到运行时（用户要求「有用就加」）
+
+1.5.0 的 `doctor` 只读磁盘，看不到「此刻」：几个号在冷却、自动签到开没开、被封的号有没有。
+补上这一段：
+
+- 新增 `GET /dsh/doctor`（`lib/openai-gateway/server.js` 路由 + `lib/index.js` 的
+  `uiBridge.doctor()`），返回账号总量 / 启用 / 冷却中 / 被封，按渠道分组，外加
+  `usage.autoCheckin` 的开关与最后一天、以及 `/health` 的模型数。
+- **零网络**：账号表是池的内存副本（`listAllAccounts()`），自动签到走本地读写。
+  诊断命令一旦开始打上游，跑一次就可能烧积分或卡 30 秒，那它就不会被随手用了。
+- **不含凭据值**：只有 id / provider / 昵称 / 冷却到期时刻 / 封号标记。
+
+`lib/doctor.js` 侧：
+
+- 新增「运行时」段，渠道行只列有异常的角标（`冷却 N` / `封 N` / `停用 N`），正常的行保持干净。
+- 探活端点从 `/v1/models` 换成 `/dsh/health`：前者要遍历全部渠道目录（实测 >4s，手机上一跑就超时），
+  后者内部已有 2 秒兜底，是这条链路上唯一有上界的端点。
+- 应用没启动 / 插件是旧版（404）时这一段**降级成一句说明**，其余输出不受影响。
+
+自测：`JY_DOCTOR_URL` + `JY_DOCTOR_KEY` 两个环境变量可指向桩服务验证渲染，
+正常路径永远是本地网关。
+
+## 1.5.0 — 2026-11-24
+
+### 1. 删掉右侧栏「Token 用量」标签页（用户要求）
+
+聊天界面右上角面板里那个 `JY First! Token 用量` 入口整块移除：`sidebarRightTabs` 注册、
+`guide` 引导项、`sidebar.right.pane.tab` 槽位组件全部删除（`lib/client/jet-hub.js` 减 57 行）。
+
+保留的是**输入框上方胶囊里的用量读数**和 `TokenLedgerPanel` 本体 —— 删的只是「右侧栏那一页」。
+
+判据：`apply` 行为日志从 23 条降到 20 条，消失的正是
+`ctx.get-prop:inject` ×2 + `call:ctx.inject`（即 `ctx.inject(["sidebarRightTabs"], …)`）。
+基线随之换成 `tools/verify/baseline/apply-log.v1.5.0.txt`（指纹 `cbc27f6b3ecaad31`）。
+
+### 2. 新增 `doctor` 诊断命令（学自 dsh-xdpool）
+
+```sh
+node lib/doctor.js          # 或 npm run doctor / dsh plugin --profile web exec dsh-aggregation-free-jy
+node lib/doctor.js --json
+```
+
+打印：插件身份与 `engines.node`、`DSH_HOME`、凭据库按渠道的**引用条数**（只有键名）、
+`jet-hub/` 状态文档清单（大小 + 修改时间）、本地网关 `/v1/models` 探活结果。
+
+三条设计约束（照抄 xdpool 的理由，不是我自己想的）：
+
+- **只用 node 内置模块，不 import 插件 host 侧代码** —— `lib/index.js` 依赖宿主包，
+  在宿主 node_modules 之外 import 不进来，一个跑不起来的诊断命令比没有更糟。
+- **不打印任何凭据值**，所以整份报告可以直接贴出来排查。
+- **纯只读**，不写文件。
+
+### 3. 没做的两项（理由）
+
+- **sticky 账号分配**：插件已有按会话的亲和选择（`orderAccountsForSession` /
+  `getAvailableAccountForSession`，rendezvous 哈希 + 溢出阈值），与 xdpool 的 `sticky`
+  是同一目的（保住上游按账号隔离的 prompt 缓存）。再叠一层只会产生两个真相，
+  要改就改那一个，另开一版做。
+- **错误分类细分**：插件已是**按渠道**分类（`accioFailureClassOf` 的
+  `quota/rate/auth/other`、`classifyBaizhiError`、marvis 的 `risk` 等），
+  并不缺 xdpool 那一层；统一成跨渠道枚举属于重构，风险高于收益。
+
 ## 1.0.0 — 2026-11-23
 
 第一个独立身份版本。**只改身份，不动逻辑**：功能与 `dsh-providers-fjy@2.29.261118` 逐字一致（`lib/` 目录 diff 为空）。
@@ -196,3 +367,33 @@ tgz 产物见 `dsh-providers-jy-1.3.0.tgz`。
 `RFROM` 已有 `1:1` 映射、`rangeName()` 已有 `DR===1 → '今日'` 分支，无需额外补；`fromIdx()` 对 `DR=1` 返回 `DS.length-1`（只取最后一天 = 今天），过滤逻辑正确。
 
 验证：10 个 script 块语法全过；主页 `rangeKey='7'`、chip、图表标题「近 7 日」全部保持原样。
+
+## 1.4.3 — 2026-11-24
+
+### 修复：局域网网关路由「手动添加的模型」时工具全部失效
+
+**现象**（用户实测）：另一台手机连本机网关，调用**本机手动添加的模型**（`custom-*`、`deepseek-*`）时，工具不可用 / 报「输入格式不对」/ 报「空内容」，每次报错都不一样；而走**插件渠道的模型**完全正常。
+
+**根因**：网关把 [OI] 的 `role:"tool"` 转成 `role:"user"` + `tool-result` 包裹块 —— 那是 **DSH ≤0.1.6 的历史形状，0.2.0 已从 `ContentBlockMap` 删除**。只有本插件自己的 5 个适配器（经 `normalizeHarnessMessages` 降级）认识它，宿主适配器一律不认识：
+
+- **`dsh-llm-pi-ai`**（全部 `custom-*`）：`flattenText`/`userContent` 只取 `text`/`image`，其余静默丢弃 ⇒ 工具结果消失、变成**空 user 消息**；pi-ai 的 `transform-messages` 再为孤儿 tool_call 插合成占位 `{role:"tool", content:"No result provided", isError:true}`。
+- **`dsh-llm-deepseek`**（`deepseek-official`/`deepseek-account`）：直接抛 `UNSUPPORTED_CONTENT`「cannot represent user/tool-result content tool-result」。
+
+**修复**（三处，`lib/openai-gateway/`）：
+
+1. **`messages.js` 的 `convertMessage` tool 分支** → 产出 DSH 0.2.0 规范的**一等 `role:'tool'` 消息**（带顶层 `toolCallId`）。
+2. **`responses.js` 的 `function_call_output` 分支** → 同样改为规范形状（两个端点必须同口径）。
+3. **`stop` 参数按 provider 过滤**（`supportsStop()`）：`dsh-llm-pi-ai` 对 `GenerateOptions.stop` 直接抛 `UNSUPPORTED_OPTION`，而插件适配器与 deepseek 支持。方向取「默认不发、已验证的才发」——不发最多让模型多说两句，发了却会让整轮请求失败。非法 `stop`（非字符串/字符串数组）仍 400。
+4. **`developer` 角色映射为 `system`**（原先直接 400）：[OI] 新版客户端（Codex 系）用它代替 `system`。
+
+**验证（真实宿主适配器实测）**：
+
+| 输入形状 | pi-ai 适配器最终产出 |
+|---|---|
+| 旧 `user + tool-result` | `{role:"user", content:""}` ← **工具结果完全丢失** |
+| 新 `role:'tool'` | `{role:"toolResult", content:"文件内容ABC", toolCallId:"call_1"}` ← **真实结果保留** |
+
+- **插件渠道零回归**：`serializeMessages` 对两种形状产出**逐字节相同**的 wire（实测 `true`）。
+- `stop`：`custom-duxinapi` → 不下发；`buddy`/`deepseek-official` → 正常下发；非法值仍 400。
+- `developer`：正确映射成 `system` 消息。
+- 全量回归绿（341 js 语法 / 服务端导入 / 死代码 49 行 / 客户端求值 / apply 指纹）。

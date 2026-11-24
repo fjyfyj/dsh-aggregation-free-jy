@@ -563,6 +563,18 @@ async function handleUiRequest(subPath, request, response, bridge) {
         sendJson(await bridge.setLuckyRoute(body.on !== false));
         return;
     }
+    /**
+     * GET /doctor → 运行时诊断快照（`lib/doctor.js` 的唯一数据源）。
+     *
+     * ⚠️ 只读、**不发任何上游请求**：账号表来自池的内存副本，自动签到状态走
+     * `usage.autoCheckin`（纯本地读写）。诊断命令的价值在于「随手能跑」，
+     * 一旦它开始打网络，跑一次就可能烧掉积分、或者卡住 30 秒。
+     * ⚠️ 不含凭据值：账号只给 id / provider / 昵称 / 冷却与封号标记。
+     */
+    if (rawPath === '/doctor' && method === 'GET') {
+        sendJson(await bridge.doctor());
+        return;
+    }
     // GET /health
     if (rawPath === '/health' && method === 'GET') {
         sendJson(await bridge.health());

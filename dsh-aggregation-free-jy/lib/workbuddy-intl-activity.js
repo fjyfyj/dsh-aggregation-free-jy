@@ -92,9 +92,28 @@ const KEEP_TOTAL_BUDGET_MS = 45_000;
  * DSH_WORKBUDDY_INTL_WEB_SESSION=1
  * ```
  */
-function webSessionEnabled() {
+/**
+ * 面板开关（`auto-checkin.json` 的 `intlWebSession`）。
+ *
+ * ⚠️ 与环境的**关系是「或」**：环境变量是运维逃生口（用户 2026-11-24 之前的唯一办法），
+ * 面板是日常入口。任一为真即开 —— 写成「面板覆盖环境」会让一次误点关掉运维设的开关，
+ * 而运维根本看不到面板。
+ */
+let webSessionOption = false;
+/** 由 `auto-checkin` 的 `setIntlWebSession` / 启动时回填调用。 */
+export function setIntlWebSessionEnabled(on) {
+    webSessionOption = on === true;
+}
+/** 当前是否开启（供诊断/单测读取，不影响判定）。 */
+export function intlWebSessionState() {
+    return { option: webSessionOption, env: webSessionEnabledByEnv() };
+}
+function webSessionEnabledByEnv() {
     const raw = (process.env.DSH_WORKBUDDY_INTL_WEB_SESSION ?? '').trim().toLowerCase();
     return raw === '1' || raw === 'true' || raw === 'yes';
+}
+function webSessionEnabled() {
+    return webSessionOption || webSessionEnabledByEnv();
 }
 /**
  * 取可用的账号 uid，非**字符串**或空串时回 `undefined`。

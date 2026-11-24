@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# 服务端回归自检：不碰线上安装，用 /tmp/verify-root 的隔离依赖跑。
+# 每拆一刀服务端巨型文件后跑一遍，确认模块能加载、网关能起、没有新增死代码。
+set -uo pipefail
+JY=/root/workspace/dsh-providers-jy
+HARNESS=/tmp/verify-root
+fail=0
+say() { printf '%-46s %s\n' "$1" "$2"; }
+
+if [ ! -d "$HARNESS/node_modules" ]; then
+  echo "✗ 隔离依赖目录 $HARNESS 不存在（重启手机会清空 /tmp），请先重建"
+  echo "  重建方法见 交接说明.md 末尾"
+  exit 2
+fi
+
+echo "== 1. 全量语法 =="
+n=0; bad=0
+while IFS= read -r f; do n=$((n+1)); node --check "$f" >/dev/null 2>&1 || { echo "  ✗ 语法错误 $f"; bad=$((bad+1)); }; done < <(find "$JY/lib" -name '*.js')
+[ "$bad" = "0" ] && say "node --check ($n 个 js)" "✓" || { say "node --check ($n 个 js)" "✗ $bad 个失败"; fail=1; }
+
+echo "== 2. 入口模块顶层求值 =="
+# 必须把插件复制到隔离根下、按相对路径导入，才能解析到旁边的 @deepseek-ai peer 软链。
+rm -rf "$HARNESS/dsh-providers-jy" && cp -a "$JY" "$HARNESS/dsh-providers-jy"
+out=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" node --input-type=module -e "
+const m = await import('./dsh-providers-jy/lib/index.js');
+const exp = Object.keys(m).sort().join(',');
+console.log('OK|' + exp);
+" 2>&1 | tail -1)
+case "$out" in
+  OK\|*) say "import lib/index.js" "✓ 导出: ${out#OK|}";;
+  *) say "import lib/index.js" "✗ $out"; fail=1;;
+esac
+
+echo "== 3. 服务端死代码规模（应与基线 49 行持平）=="
+dead=$(node "$JY/tools/verify/dead-code-server.mjs" 2>&1 | head -1)
+say "死代码扫描" "$dead"
+
+echo "== 4. 客户端 bundle 回归 =="
+cout=$(cd /tmp && timeout 120 node "$JY/tools/verify/load-client.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | tail -1)
+[ "$cout" = "RESULT: OK" ] && say "客户端 bundle 求值" "✓" || { say "客户端 bundle 求值" "✗ $cout"; fail=1; }
+alog=$(cd /tmp && timeout 120 node "$JY/tools/verify/apply-probe.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | grep '指纹' | sed 's/.*指纹: //')
+base=$(grep '指纹' "$JY/tools/verify/baseline/apply-log.v1.5.0.txt" 2>/dev/null | sed 's/.*指纹: //' || echo ebcdce2d4d43acec)
+[ -z "$base" ] && base=ebcdce2d4d43acec
+[ "$alog" = "$base" ] && say "apply 行为指纹" "✓ $alog" || { say "apply 行为指纹" "✗ $alog (期望 $base)"; fail=1; }
+
+echo
+[ "$fail" = "0" ] && echo "全部通过。" || echo "有失败项，先别提交，检查上面 ✗。"
+exit "$fail"

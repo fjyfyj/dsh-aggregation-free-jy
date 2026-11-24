@@ -1001,6 +1001,14 @@ html.sheet-open,html.sheet-open body{overflow:hidden!important;overscroll-behavi
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .api-row .ms{font-size:10.5px;color:var(--txt-3);flex:0 0 auto}
 .api-row.bad{border-color:rgba(239,68,68,.35)}
+/* /doctor 行的渠道明细：常驻展开、不靠点击 —— 手机上「点不出来」的交互能省就省。
+   每个渠道一枚小胶囊，带异常角标（停用 / 冷却 / 封）。 */
+.api-detail{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 0 24px;padding:0 0 2px}
+.api-detail i{font-style:normal;font-size:10px;line-height:16px;padding:1px 6px;border-radius:6px;
+  color:var(--txt-2);background:rgba(255,255,255,.04);border:1px solid var(--line);white-space:nowrap}
+.api-detail i b{font-weight:600;color:var(--txt)}
+.api-detail i.warn{color:#fbbf24;border-color:rgba(251,191,36,.35)}
+.api-detail i.bad{color:#f87171;border-color:rgba(248,113,113,.35)}
 
 /* ---------- 容器适配：不再用 100vh 撑高，整页改为内部滚动 ---------- */
 html,body{height:100%;overflow:hidden}
@@ -1351,7 +1359,7 @@ html,body{height:100%;overflow:hidden}
     <h4>接口连接</h4>
     <div class="cs-x" onclick="closeSheets()"><span class="material-icons">close</span></div>
   </div>
-  <div class="sh-sub">接上后所有数字都来自接口，失败就显示失败，不再用演示数据</div>
+  <div class="sh-sub">接上后所有数字都来自接口，失败就显示失败，不再用演示数据<span id="uiBuild" style="opacity:.55;font-size:10px;margin-left:6px"></span></div>
   <div class="api-form">
     <div class="api-field"><label>接口地址</label><input id="apiBase" placeholder="http://127.0.0.1:8326/dsh" autocapitalize="off" autocorrect="off"></div>
     <div class="api-field"><label>设备 Key</label><input id="apiKey" placeholder="X-Device-Key" autocapitalize="off" autocorrect="off"></div>
@@ -4697,8 +4705,12 @@ if(CHANNELS.length){
     toast('已加一步，点它可以换成别的模型');
     /* ⚠️ 当场加的模型要**立刻探测能力**，否则要关掉插件重开才显示
        （用户 2026-11-21 报障）。缓存里没有这个键时探一次即可。 */
+    /* ⚠️ 只在**路由抽屉确实开着**时才重绘（2026-11-25）：它可能在抽屉收起后
+       才回调，那时重绘等于把用户已经离开的面板再画一遍。 */
     if(window.probeRoute){
-      window.probeRoute([def], function(){ if(window.__rerenderRoutes) window.__rerenderRoutes(); });
+      window.probeRoute([def], function(){
+        if(document.getElementById('routeSheet')?.classList.contains('show') && window.__rerenderRoutes) window.__rerenderRoutes();
+      });
     }
   };
 
@@ -4747,7 +4759,16 @@ if(CHANNELS.length){
     toast('已新增链路「'+name+'」，点任意一步换模型');
   };
 
+  /**
+   * ⚠️ **打开选择器前必须把其它抽屉全部收掉**（2026-11-25 用户报障）。
+   *
+   * 原先是直接 `classList.add('show')` 叠在路由抽屉上，于是同时有两个抽屉在开：
+   * `.sheet` 都是 `bottom:0` 的同一位置，弹层一出现就被下面那个盖住 ——
+   * 用户看到的就是「格子闪一下就没了」。第二个/第八个步骤出错的时间点，
+   * 正好是路由抽屉内容变高、盖得最严的时候。
+   */
   window.pickModel=function(ci,si){
+    closeSheets();
     pick={c:ci,s:si};
     var cur=ROUTES[ci].steps[si];
     document.getElementById('mpTitle').textContent='第 '+(si+1)+' 步 · 换成哪个';
@@ -4773,13 +4794,15 @@ if(CHANNELS.length){
         ROUTES[pick.c].steps[pick.s]={ch:el.getAttribute('data-ch'),m:el.getAttribute('data-m')};
         render();
         window.__routesSave(pick.c);
-        window.closeModelPicker();     /* 只收选择器，链路面板留在底下 */
+        window.closeModelPicker(true);  /* 只收选择器，回到链路面板 */
         toast('第 '+(pick.s+1)+' 步已换成 '+el.getAttribute('data-m'));
         /* 换完立刻探一次能力（同「加一步」：不重启也要看得到） */
         if(window.probeRoute){
           var st={ch:el.getAttribute('data-ch'), m:el.getAttribute('data-m')};
           delete window.CAP[st.ch+'/'+st.m];
-          window.probeRoute([st], function(){ if(window.__rerenderRoutes) window.__rerenderRoutes(); });
+          window.probeRoute([st], function(){
+            if(document.getElementById('routeSheet')?.classList.contains('show') && window.__rerenderRoutes) window.__rerenderRoutes();
+          });
         }
       };
     });
@@ -4925,6 +4948,7 @@ window.copyText = function(txt, label){
 /* ---------------- 自动签到 ---------------- */
 window.SIGN = {
   on:true, h1:'09:00', h2:'21:00', rand:10,
+  intl:false,        /* 国际版「网页会话」开关（后端 auto-checkin.json 的 intlWebSession） */
   next:'—',          /* 由 signNextText() 按真实时刻算，不写死 */
   pending:[],        /* 待补渠道：后端没给就空着，不编名字 */
   last:'—'           /* 上次结果：没跑过就写「—」 */
@@ -4980,6 +5004,13 @@ window.openSignSheet = function(){
     +'<div class="signrow"><span class="lab">执行时刻（每天两次）</span>'
     +'<select id="sgH1">'+signTimeOptions(window.SIGN.h1)+'</select>'
     +'<select id="sgH2">'+signTimeOptions(window.SIGN.h2)+'</select></div>'
+    +'<div class="signrow"><span class="lab">国际版补一发网页会话</span>'
+    +'<label class="sw"><input type="checkbox" id="sgIntl"'+(window.SIGN.intl?' checked':'')+'><i></i></label></div>'
+    +'<div style="font-size:11px;color:var(--txt-3);line-height:1.6;margin:2px 0 6px">'
+    +'为什么需要：<b>www.workbuddy.ai</b> 的每日 100 积分挂在「活跃」上，活动没开时签到端点回 '
+    +'<code>41000</code>，只有「当日活跃」到了才发。这一发会去上游建一个标题 <b>Hi</b> 的会话，'
+    +'所以默认关着 —— 开了之后你的账号里每天会多一个这样的会话，别奇怪。'
+    +'<br>只在今天确实有签到痕迹时才发；活动未开（<code>inactive</code>）不发。</div>'
     +'<div class="signrow"><span class="lab">随机浮动</span>'
     +'<input type="number" id="sgRand" min="0" max="60" value="'+window.SIGN.rand+'"><span>分钟</span></div>'
     +'<div style="font-size:11px;color:var(--txt-3);line-height:1.6;margin:2px 0 6px">'
@@ -5008,6 +5039,8 @@ window.saveSign = function(){
   if(h1) window.SIGN.h1=h1;
   if(h2) window.SIGN.h2=h2;
   window.SIGN.rand = Math.max(0, Math.min(60, parseInt(document.getElementById('sgRand').value,10)||0));
+  var intlEl=document.getElementById('sgIntl');
+  var intl = !!(intlEl&&intlEl.checked);
   window.SIGN.next = window.signNextText();
   signBrief();
   /* 落库 + 同步页面所有显示自动领取时间的地方（主卡副行 / 统计卡 / 自检） */
@@ -5031,7 +5064,14 @@ window.saveSign = function(){
       })
       .catch(function(e){ toast('自动签到开关保存失败：'+((e&&e.msg)||e.code||'接口没响应')); })
       .then(function(){
-        return window.dshCall('/settings', {method:'PATCH', body:{signAt:times, jitMin:window.SIGN.rand}});
+        // 国际版网页会话开关：单独一条（端点要求一次只改一件事），失败不阻塞后面的保存。
+        return window.dshCall('/autocheckin', {method:'PATCH', body:{intlWebSession: intl}})
+          .then(function(ac){
+            window.SIGN.intl = (ac && ac.intlWebSession === true);
+          }, function(e){ toast('国际版网页会话开关没保存上：'+((e&&e.msg)||e.code||'接口没响应')); })
+          .then(function(){
+            return window.dshCall('/settings', {method:'PATCH', body:{signAt:times, jitMin:window.SIGN.rand}});
+          });
       })
       .then(function(d){
         var arr=(d&&Array.isArray(d.signAt))?d.signAt:times;
@@ -6396,12 +6436,26 @@ function chmRender(){
 
 /* ================= 账号「更多」抽屉：移出选号 / 禁用 / 删除 ================= */
 
-window.closeModelPicker=function(){
+/**
+ * 收起模型选择器。
+ *
+ * `back` 为真时回到路由链路抽屉（用户选完模型当然要继续看链路）。
+ *
+ * ⚠️ 2026-11-25 修：原先这里「下面还有别的 `show` 抽屉就保留遮罩」，可
+ * `pickModel` 打开前已经把其它抽屉收掉了 ⇒ `below` 恒为空 ⇒ 走 `closeSheets()`，
+ * 结果选完模型**整个链路面板一起关掉**。现在改为显式回退，不再靠猜测下层。
+ */
+window.closeModelPicker=function(back){
   var ms=document.getElementById('modelSheet');
   if(ms) ms.classList.remove('show');
+  if(back===true && document.getElementById('routeSheet')){
+    document.getElementById('mask').classList.add('show');
+    document.getElementById('routeSheet').classList.add('show');
+    window.__sheetLock(true);
+    return;
+  }
   var below=[].slice.call(document.querySelectorAll('.sheet.show')).filter(function(x){return x.id!=='modelSheet';});
   if(below.length){
-    /* 链路/其它面板还在，保留遮罩与锁页 */
     document.getElementById('mask').classList.add('show');
     window.__sheetLock(true);
   }else{
@@ -6583,6 +6637,21 @@ document.addEventListener('DOMContentLoaded', function(){
   var CHECKS = window.API_CHECKS = [
     {p:'/health',        n:'网关健康',      ok:function(d){ return d && typeof d.ok!=='undefined'; },
      sum:function(d){ return d.ok ? ('运行中 · '+(d.modelCount||0)+' 模型 / '+(d.providerCount||0)+' 供应商') : '网关未运行'; }},
+    /* 运行时诊断（1.6.0 的 /doctor）：自检里唯一一条答「此刻池子什么状态」的。
+       ⚠️ 刻意**不并进 /health**：健康那条在页面加载时自动跑一次，只该判「接口通不通」；
+       把账号聚合塞进去，一慢就会被判成「接口连不上」（那条路径上已有 8 秒误判史）。 */
+    {p:'/doctor',        n:'运行时诊断',    ok:function(d){ return !!(d && d.ok===true && d.accounts); },
+     sum:function(d){
+       var a=d.accounts||{}, e=[];
+       e.push((a.total||0)+' 个账号');
+       if(a.cooling>0) e.push('冷却 '+a.cooling);
+       if(a.blocked>0) e.push('被封 '+a.blocked);
+       if(typeof a.enabled==='number' && typeof a.total==='number' && a.enabled<a.total) e.push('停用 '+(a.total-a.enabled));
+       var ac=d.autoCheckin||{};
+       if(ac && typeof ac.error==='object') e.push('签到状态读不到');
+       else e.push('自动签到'+(ac.enabled?'开':'关'));
+       return e.join(' · ');
+     }},
     {p:'/gateway',       n:'网关状态',      ok:function(d){ return d && typeof d.on!=='undefined'; },
      sum:function(d){ return (d.on?'已开':'已关')+(d.lan?' · 允许局域网':'')+(d.address?(' · '+d.address):''); }},
     {p:'/stats/overview',n:'总览统计',      ok:function(d){ return d && d.credits && 'total' in d.credits; },
@@ -6620,6 +6689,12 @@ document.addEventListener('DOMContentLoaded', function(){
      sum:function(d){ return d.devices.length+' 台 · 在线 '+(d.devices.filter(function(x){return x.online;}).length); }},
   ];
 
+  /* 页面构建戳：只用于确认「你看到的是哪一版 HTML」。
+     用户 2026-11-24 报「自检里没有运行时诊断那一行」，就是因为面板里的 iframe 还在跑旧页面 ——
+     有这枚戳就能一眼分辨「功能没做」和「页面没刷」。改 UI 时手动跟着改。 */
+  window.JY_UI_BUILD = '1.6.3';
+  try{ var bEl=document.getElementById('uiBuild'); if(bEl) bEl.textContent='build '+window.JY_UI_BUILD; }catch(e){}
+
   var RESULT = {};
 
   function setBar(state, txt, go){
@@ -6635,6 +6710,24 @@ document.addEventListener('DOMContentLoaded', function(){
     if(sv){ sv.textContent = state==='ok'?'已连接':(state==='bad'?'失败':'未接'); }
   }
 
+  /* /doctor 渠道明细：每渠道一枚胶囊，数字是账号数，异常只标角标。
+     数据来自 `accounts.byProvider`（宿主已经把「总数 / 停用 / 冷却 / 封」都算好了）。 */
+  function renderDoctorDetail(acc){
+    var rows = acc.byProvider || [];
+    if(rows.length === 0) return '';
+    var out = rows.map(function(row){
+      var off = (row.accounts||0) - (row.enabled||0);
+      var flags = [];
+      if(off>0) flags.push('停用'+off);
+      if(row.cooling>0) flags.push('冷却'+row.cooling);
+      if(row.blocked>0) flags.push('封'+row.blocked);
+      var cls = row.blocked>0 ? ' bad' : (row.cooling>0||off>0 ? ' warn' : '');
+      return '<i class="'+cls.trim()+'" title="'+esc(row.provider)+'"><b>'+esc(row.provider)+'</b> '+esc(String(row.accounts||0))+
+        (flags.length?(' · '+esc(flags.join(' '))):'')+'</i>';
+    }).join('');
+    return '<div class="api-detail">'+out+'</div>';
+  }
+
   function renderList(){
     var box=document.getElementById('apiList'); if(!box) return;
     box.innerHTML = CHECKS.map(function(c,i){
@@ -6643,8 +6736,11 @@ document.addEventListener('DOMContentLoaded', function(){
       var cls = r && !r.ok ? ' bad' : '';
       var ms = r ? (r.ms+'ms') : '—';
       var sub = r ? (r.ok ? r.sum : (r.code+' · '+r.msg)) : c.p;
-      return '<div class="api-row'+cls+'"><span class="st" style="color:'+(r?(r.ok?'#34d399':'#ef4444'):'var(--txt-3)')+'">'+st+'</span>'+
+      var html = '<div class="api-row'+cls+'"><span class="st" style="color:'+(r?(r.ok?'#34d399':'#ef4444'):'var(--txt-3)')+'">'+st+'</span>'+
         '<div class="nm">'+c.n+'<em>'+esc(sub)+'</em></div><span class="ms">'+ms+'</span></div>';
+      /* /doctor：把各渠道明细直接铺在这一行下面（用户 2026-11-24：别让我再去点）。 */
+      if(c.p==='/doctor' && r && r.ok && r.data && r.data.accounts) html += renderDoctorDetail(r.data.accounts);
+      return html;
     }).join('');
   }
   function esc(s){ return String(s).replace(/[&<>]/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[m];}); }
@@ -6989,6 +7085,7 @@ document.addEventListener('DOMContentLoaded', function(){
           var on = ac.enabled === true;
           var times = (Array.isArray(ac.times) && ac.times.length) ? ac.times : ['09:00','21:00'];
           window.__applySignAt(times, typeof ac.jitterMinutes==='number'?ac.jitterMinutes:0, on);
+          window.SIGN.intl = ac.intlWebSession === true;
         }).catch(function(){});
         if(Array.isArray(d.signAt) || typeof d.jitMin==='number'){
           window.__applySignAt(Array.isArray(d.signAt)?d.signAt:['09:00','21:00'],

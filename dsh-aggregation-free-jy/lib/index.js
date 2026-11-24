@@ -7499,7 +7499,16 @@ export function apply(ctx) {
                         }
                     }
                 } catch { /* 目录读不到就只用宿主给的名字 */ }
-                const counts = countAccountStates(entries, now);
+                /**
+                 * 冻结渠道的账号**不计数**（2026-11-25 用户要求：总览的账号数不该算上冻结的）。
+                 *
+                 * 一处覆盖六个数：`countAccountStates` 返回 `accounts/ok/warn/err/off/bench`，
+                 * 下游卡片与自检都从这里取，所以清零放在这里就够，不必逐个字段改。
+                 * 账号本身**不删** —— 解冻后立刻回来（这是显示口径，不是删数据）。
+                 */
+                const counts = frozenCh
+                    ? { accounts: 0, ok: 0, warn: 0, err: 0, off: 0, bench: 0 }
+                    : countAccountStates(entries, now);
                 const modelOn = modelToggles(d.id, models);
                 // 渠道卡片上的「今日消耗 / 今日 Token」：两个数都必须来自真实账本
                 //（用户 2026-11-21 报障：一直显示 0，因为 `tk` 被写死在渠道基座、
@@ -7517,6 +7526,7 @@ export function apply(ctx) {
                     }
                     return sum;
                 };
+                const frozenCh = channelOptsStore.isFrozen(d.id);
                 out[di] = {
                     ...shapeChannelBase({
                         id: d.id,
@@ -7527,7 +7537,10 @@ export function apply(ctx) {
                         // 口径以静态声明为准（xlh = Token），扫描器推断只作兜底
                         unit: resolveUnit(d.id, units),
                         // 快照空时用账号级缓存求和兜底（与 overview 同一口径）
+                        // ⚠️ 冻结渠道积分记 0，与 `/stats/overview` 的总积分同一口径
+                        //   （否则卡片上有分、总积分里没有，两个数字自己打架）。
                         pts: (() => {
+                            if (frozenCh) return 0;
                             let sum = 0;
                             let any = false;
                             for (const entry of entries) {
@@ -7554,7 +7567,7 @@ export function apply(ctx) {
                     auth: { methods: methodsOfChannel(d.id) },
                     // 冻结 = 在「管理渠道」里关掉：不连接、不领取、界面隐藏。
                     // ⚠️ 与卡片上的 `on` **不同**：卡片关掉只是不用它的模型，照常连接与签到。
-                    frozen: channelOptsStore.isFrozen(d.id),
+                    frozen: frozenCh,
                     // 渠道卡片用：今日消耗积分（按渠道的差值记账）与今日 Token 量
                     use: todayUseOf(d.id),
                     todayTokens: todayTokensOf(d.id),
@@ -7903,6 +7916,11 @@ export function apply(ctx) {
                 const r = await callJetHubMethod('usage.autoCheckin', { enabled: body.enabled });
                 if (r?.ok !== true) return { error: r?.error ?? { code: 'unknown', message: '保存开关失败' } };
             }
+            if (typeof body.intlWebSession === 'boolean') {
+                const r = await callJetHubMethod('usage.autoCheckin', { intlWebSession: body.intlWebSession });
+                if (r?.ok !== true) return { error: r?.error ?? { code: 'unknown', message: '保存国际版网页会话开关失败' } };
+                return r.value?.autoCheckin ?? {};
+            }
             if (Array.isArray(body.times) || typeof body.jitterMinutes === 'number') {
                 const payload = {};
                 if (Array.isArray(body.times)) payload.times = body.times;
@@ -7957,8 +7975,23 @@ export function apply(ctx) {
             // 渠道（zcode）也算进来；空渠道（没有账号）一律不计，免得凭空多出数字。
             // 总量只算**真读到积分**的渠道：`?? 0` 的兜底会让「读不到」和「真的是 0」混在一起，
             // 下游一旦按渠道重算就会对不上（2026-11-21 实测 83200.98 vs 83300.98）。
+            /**
+             * ⚠️ **冻结渠道不计入总积分、也不计入账号数**（2026-11-25 用户要求）。
+             *
+             * 冻结 = 「管理渠道」里关掉它（不连接、不领取、界面隐藏）。既然渠道本身
+             * 都从界面消失了，它的积分却还加在那个大数字里，用户看到的就
+             * 「总积分里有一大截我根本用不了」—— 实测冻结渠道里有一个 400 分。
+             *
+             * 「显示 / 隐藏」只影响界面，**不影响这里**（用户 2026-11-25 明确区分过），
+             * 所以判据只认 `channelOptsStore.isFrozen`，不看 UI 的 `hidden`。
+             */
+            const isFrozenChannel = (id) => {
+                try { return channelOptsStore.isFrozen(id) === true; }
+                catch { return false; }
+            };
             const ptsChannels = PROVIDER_REGISTRY
                 .filter((d) => d.channel === true && resolveUnit(d.id, units) === 'pts')
+                .filter((d) => !isFrozenChannel(d.id))
                 .filter((d) => (pool.listAccountsByProvider(d.id) ?? []).length > 0);
             const total = ptsChannels.reduce((acc, d) => acc + channelPtsOf(d.id), 0);
             const channelsInput = PROVIDER_REGISTRY.filter((d) => d.channel === true).map((d) => ({
@@ -7969,6 +8002,15 @@ export function apply(ctx) {
                 accountCount: pool.listAccountsByProvider(d.id).length,
             }));
             const base = aggregateOverview({ creditsInput: { total, remain: total }, channelsInput, days: readTokenLedgerDayMap() });
+            /**
+             * 账号数同样排除冻结渠道：`aggregateOverview` 是按 `channelsInput[].accountCount`
+             * 求和的，那里还带着冻结渠道的账号。这里覆盖一次而不是去改那个共享函数 ——
+             * 别的端点（RPC 的 `stats.overview`）有自己的口径，改共享函数会连带改掉它们。
+             */
+            base.accounts = {
+                ...(base.accounts ?? {}),
+                total: channelsInput.reduce((sum, c) => sum + (isFrozenChannel(c.id) ? 0 : (c.accountCount ?? 0)), 0),
+            };
             // 规范要求 overview 里的 `channels[].accounts` 是**数量**（`/channels` 里才是数组），
             // 且 `Σ accounts == accounts.total`；状态计数与 `/channels` 同一推导函数。
             const now = Date.now();
@@ -8942,6 +8984,71 @@ export function apply(ctx) {
                     new Promise((resolve) => { setTimeout(() => resolve(modelCountCache.value), 2_000); }),
                 ]),
                 providerCount: PROVIDER_REGISTRY.filter((d) => d.channel === true).length,
+            };
+        },
+        /**
+         * **运行时诊断快照**（`GET /dsh/doctor`，供 `lib/doctor.js` 用）。
+         *
+         * 只回答「插件此刻**在内存里**看到了什么」—— 这些数据不在任何文件里，
+         * 是磁盘诊断（凭据条数 / 状态文档 mtime）答不了的那一半：
+         * 每个渠道几个号、几个停用、几个正在冷却、几个被上游封了、自动签到开没开。
+         *
+         * ⚠️ **零网络**：账号表是池的内存副本（`listAllAccounts` → `readAccounts`）；
+         * 自动签到走 `usage.autoCheckin` 的读分支（本地读写状态文档）。诊断命令
+         * 一旦开始打上游，跑一次就可能烧积分或卡 30 秒，那它就不会被随手用了。
+         * ⚠️ **不含凭据值**：只给 id / provider / 昵称 / 冷却到期时刻 / 封号标记。
+         */
+        async doctor() {
+            const now = Date.now();
+            const summary = new Map();
+            let total = 0;
+            /**
+             * ⚠️ **必须 `await`**：`listAllAccounts()` 是 async（`account-pool.js` 里
+             * `async listAllAccounts() { return this.readAccounts() }`）。
+             * 写成 `for (const account of pool.listAllAccounts())` 会直接把一个
+             * Promise 塞进 for...of —— 首版就是这么上线又当场 500 的：
+             * `pool.listAllAccounts is not a function or its return value is not iterable`。
+             * 同一个坑在 `index.js:1211` 已经踩过一次并留了注释，这里复现了它。
+             */
+            for (const account of (await pool.listAllAccounts()) ?? []) {
+                // 单条脏数据只该损失那一条，不该让整份诊断 500（诊断工具报错会把
+                // 用户送去查网络，而真正的问题可能只是某条账号记录缺字段）。
+                if (account === null || typeof account !== 'object')
+                    continue;
+                total += 1;
+                const row = summary.get(account.provider) ?? { provider: account.provider, accounts: 0, enabled: 0, cooling: 0, blocked: 0 };
+                row.accounts += 1;
+                if (account.enabled !== false)
+                    row.enabled += 1;
+                // 冷却判据与选号同源（`isValidResetAtMs` 已把脏值挡在落盘时；
+                // 这里只比时刻），否则会出现「诊断说没冷却、选号却跳过它」。
+                if (Object.values(account.modelRateLimits ?? {}).some((resetAtMs) => typeof resetAtMs === 'number' && resetAtMs > now))
+                    row.cooling += 1;
+                if (typeof account.policyBlockedAtMs === 'number')
+                    row.blocked += 1;
+                summary.set(account.provider, row);
+            }
+            let autoCheckin = {};
+            try {
+                autoCheckin = await uiBridge.autoCheckinState();
+            }
+            catch (error) {
+                // 诊断本身不许因为这一段失败而整份失败 —— 其余各段仍然有价值。
+                autoCheckin = { error: { code: 'unavailable', message: String(error?.message ?? error) } };
+            }
+            return {
+                ok: true,
+                at: new Date(now).toISOString(),
+                uptimeSec: Math.round(process.uptime()),
+                accounts: {
+                    total,
+                    enabled: [...summary.values()].reduce((sum, row) => sum + row.enabled, 0),
+                    cooling: [...summary.values()].reduce((sum, row) => sum + row.cooling, 0),
+                    blocked: [...summary.values()].reduce((sum, row) => sum + row.blocked, 0),
+                    byProvider: [...summary.values()].sort((a, b) => a.provider.localeCompare(b.provider)),
+                },
+                autoCheckin,
+                gateway: await uiBridge.health(),
             };
         },
     };
