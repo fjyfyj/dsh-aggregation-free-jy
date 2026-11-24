@@ -1,5 +1,16 @@
 # 变更记录
 
+## 1.6.2 — 2026-11-24
+
+### 修 `/doctor` 500：`listAllAccounts()` 是 async，首版没 `await`
+
+真机第一次点自检就现形：`pool.listAllAccounts is not a function or its return value is not iterable`。
+原因是 `listAllAccounts()` 返回 Promise，`for (const account of pool.listAllAccounts())`
+把 Promise 塞进了 for...of。
+
+同一个坑在 `lib/index.js:1211` 已经踩过并留了注释，这版又复现了一次 —— 补 `await`，
+并给每条账号加了 `null/非对象` 守卫：单条脏数据只该损失那一条，不该让整份诊断 500。
+
 ## 1.6.1 — 2026-11-24
 
 ### `/doctor` 接进「自检」流程（用户要求：加到健康检测里）
