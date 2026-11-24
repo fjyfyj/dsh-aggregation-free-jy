@@ -6583,6 +6583,21 @@ document.addEventListener('DOMContentLoaded', function(){
   var CHECKS = window.API_CHECKS = [
     {p:'/health',        n:'网关健康',      ok:function(d){ return d && typeof d.ok!=='undefined'; },
      sum:function(d){ return d.ok ? ('运行中 · '+(d.modelCount||0)+' 模型 / '+(d.providerCount||0)+' 供应商') : '网关未运行'; }},
+    /* 运行时诊断（1.6.0 的 /doctor）：自检里唯一一条答「此刻池子什么状态」的。
+       ⚠️ 刻意**不并进 /health**：健康那条在页面加载时自动跑一次，只该判「接口通不通」；
+       把账号聚合塞进去，一慢就会被判成「接口连不上」（那条路径上已有 8 秒误判史）。 */
+    {p:'/doctor',        n:'运行时诊断',    ok:function(d){ return !!(d && d.ok===true && d.accounts); },
+     sum:function(d){
+       var a=d.accounts||{}, e=[];
+       e.push((a.total||0)+' 个账号');
+       if(a.cooling>0) e.push('冷却 '+a.cooling);
+       if(a.blocked>0) e.push('被封 '+a.blocked);
+       if(typeof a.enabled==='number' && typeof a.total==='number' && a.enabled<a.total) e.push('停用 '+(a.total-a.enabled));
+       var ac=d.autoCheckin||{};
+       if(ac && typeof ac.error==='object') e.push('签到状态读不到');
+       else e.push('自动签到'+(ac.enabled?'开':'关'));
+       return e.join(' · ');
+     }},
     {p:'/gateway',       n:'网关状态',      ok:function(d){ return d && typeof d.on!=='undefined'; },
      sum:function(d){ return (d.on?'已开':'已关')+(d.lan?' · 允许局域网':'')+(d.address?(' · '+d.address):''); }},
     {p:'/stats/overview',n:'总览统计',      ok:function(d){ return d && d.credits && 'total' in d.credits; },
