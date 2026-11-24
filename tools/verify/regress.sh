@@ -39,7 +39,7 @@ echo "== 4. 客户端 bundle 回归 =="
 cout=$(cd /tmp && timeout 120 node "$JY/tools/verify/load-client.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | tail -1)
 [ "$cout" = "RESULT: OK" ] && say "客户端 bundle 求值" "✓" || { say "客户端 bundle 求值" "✗ $cout"; fail=1; }
 alog=$(cd /tmp && timeout 120 node "$JY/tools/verify/apply-probe.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | grep '指纹' | sed 's/.*指纹: //')
-base=$(grep '指纹' "$JY/tools/verify/baseline/apply-log.v1.0.0.txt" 2>/dev/null | sed 's/.*指纹: //' || echo ebcdce2d4d43acec)
+base=$(grep '指纹' "$JY/tools/verify/baseline/apply-log.v1.5.0.txt" 2>/dev/null | sed 's/.*指纹: //' || echo ebcdce2d4d43acec)
 [ -z "$base" ] && base=ebcdce2d4d43acec
 [ "$alog" = "$base" ] && say "apply 行为指纹" "✓ $alog" || { say "apply 行为指纹" "✗ $alog (期望 $base)"; fail=1; }
 

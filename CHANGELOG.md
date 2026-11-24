@@ -1,5 +1,45 @@
 # 变更记录
 
+## 1.5.0 — 2026-11-24
+
+### 1. 删掉右侧栏「Token 用量」标签页（用户要求）
+
+聊天界面右上角面板里那个 `JY First! Token 用量` 入口整块移除：`sidebarRightTabs` 注册、
+`guide` 引导项、`sidebar.right.pane.tab` 槽位组件全部删除（`lib/client/jet-hub.js` 减 57 行）。
+
+保留的是**输入框上方胶囊里的用量读数**和 `TokenLedgerPanel` 本体 —— 删的只是「右侧栏那一页」。
+
+判据：`apply` 行为日志从 23 条降到 20 条，消失的正是
+`ctx.get-prop:inject` ×2 + `call:ctx.inject`（即 `ctx.inject(["sidebarRightTabs"], …)`）。
+基线随之换成 `tools/verify/baseline/apply-log.v1.5.0.txt`（指纹 `cbc27f6b3ecaad31`）。
+
+### 2. 新增 `doctor` 诊断命令（学自 dsh-xdpool）
+
+```sh
+node lib/doctor.js          # 或 npm run doctor / dsh plugin --profile web exec dsh-aggregation-free-jy
+node lib/doctor.js --json
+```
+
+打印：插件身份与 `engines.node`、`DSH_HOME`、凭据库按渠道的**引用条数**（只有键名）、
+`jet-hub/` 状态文档清单（大小 + 修改时间）、本地网关 `/v1/models` 探活结果。
+
+三条设计约束（照抄 xdpool 的理由，不是我自己想的）：
+
+- **只用 node 内置模块，不 import 插件 host 侧代码** —— `lib/index.js` 依赖宿主包，
+  在宿主 node_modules 之外 import 不进来，一个跑不起来的诊断命令比没有更糟。
+- **不打印任何凭据值**，所以整份报告可以直接贴出来排查。
+- **纯只读**，不写文件。
+
+### 3. 没做的两项（理由）
+
+- **sticky 账号分配**：插件已有按会话的亲和选择（`orderAccountsForSession` /
+  `getAvailableAccountForSession`，rendezvous 哈希 + 溢出阈值），与 xdpool 的 `sticky`
+  是同一目的（保住上游按账号隔离的 prompt 缓存）。再叠一层只会产生两个真相，
+  要改就改那一个，另开一版做。
+- **错误分类细分**：插件已是**按渠道**分类（`accioFailureClassOf` 的
+  `quota/rate/auth/other`、`classifyBaizhiError`、marvis 的 `risk` 等），
+  并不缺 xdpool 那一层；统一成跨渠道枚举属于重构，风险高于收益。
+
 ## 1.0.0 — 2026-11-23
 
 第一个独立身份版本。**只改身份，不动逻辑**：功能与 `dsh-providers-fjy@2.29.261118` 逐字一致（`lib/` 目录 diff 为空）。

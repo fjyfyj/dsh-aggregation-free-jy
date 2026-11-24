@@ -68,10 +68,12 @@
     "@deepseek-ai/dsh-llm": "^0.1.2-rc.1 || ^0.1.7-rc.2 || ^0.2.0-rc.1 || ^0.2.1-rc.2 || ^0.2.2-rc.1",
     "@deepseek-ai/schemastery": "^3.18.4"
   },
-  "scripts": {},
+  "scripts": {
+    "doctor": "node lib/doctor.js"
+  },
   "type": "module",
   "types": "lib/types/index.d.ts",
-  "version": "1.4.3",
+  "version": "1.5.0",
   "author": "fjy",
   "keywords": [
     "dsh",
@@ -81,5 +83,8 @@
     "openai-compatible",
     "gateway",
     "credits"
-  ]
+  ],
+  "bin": {
+    "dsh-aggregation-free-jy": "./lib/doctor.js"
+  }
 }
