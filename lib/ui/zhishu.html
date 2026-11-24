@@ -1001,6 +1001,14 @@ html.sheet-open,html.sheet-open body{overflow:hidden!important;overscroll-behavi
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .api-row .ms{font-size:10.5px;color:var(--txt-3);flex:0 0 auto}
 .api-row.bad{border-color:rgba(239,68,68,.35)}
+/* /doctor 行的渠道明细：常驻展开、不靠点击 —— 手机上「点不出来」的交互能省就省。
+   每个渠道一枚小胶囊，带异常角标（停用 / 冷却 / 封）。 */
+.api-detail{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 0 24px;padding:0 0 2px}
+.api-detail i{font-style:normal;font-size:10px;line-height:16px;padding:1px 6px;border-radius:6px;
+  color:var(--txt-2);background:rgba(255,255,255,.04);border:1px solid var(--line);white-space:nowrap}
+.api-detail i b{font-weight:600;color:var(--txt)}
+.api-detail i.warn{color:#fbbf24;border-color:rgba(251,191,36,.35)}
+.api-detail i.bad{color:#f87171;border-color:rgba(248,113,113,.35)}
 
 /* ---------- 容器适配：不再用 100vh 撑高，整页改为内部滚动 ---------- */
 html,body{height:100%;overflow:hidden}
@@ -1351,7 +1359,7 @@ html,body{height:100%;overflow:hidden}
     <h4>接口连接</h4>
     <div class="cs-x" onclick="closeSheets()"><span class="material-icons">close</span></div>
   </div>
-  <div class="sh-sub">接上后所有数字都来自接口，失败就显示失败，不再用演示数据</div>
+  <div class="sh-sub">接上后所有数字都来自接口，失败就显示失败，不再用演示数据<span id="uiBuild" style="opacity:.55;font-size:10px;margin-left:6px"></span></div>
   <div class="api-form">
     <div class="api-field"><label>接口地址</label><input id="apiBase" placeholder="http://127.0.0.1:8326/dsh" autocapitalize="off" autocorrect="off"></div>
     <div class="api-field"><label>设备 Key</label><input id="apiKey" placeholder="X-Device-Key" autocapitalize="off" autocorrect="off"></div>
@@ -6635,6 +6643,12 @@ document.addEventListener('DOMContentLoaded', function(){
      sum:function(d){ return d.devices.length+' 台 · 在线 '+(d.devices.filter(function(x){return x.online;}).length); }},
   ];
 
+  /* 页面构建戳：只用于确认「你看到的是哪一版 HTML」。
+     用户 2026-11-24 报「自检里没有运行时诊断那一行」，就是因为面板里的 iframe 还在跑旧页面 ——
+     有这枚戳就能一眼分辨「功能没做」和「页面没刷」。改 UI 时手动跟着改。 */
+  window.JY_UI_BUILD = '1.6.3';
+  try{ var bEl=document.getElementById('uiBuild'); if(bEl) bEl.textContent='build '+window.JY_UI_BUILD; }catch(e){}
+
   var RESULT = {};
 
   function setBar(state, txt, go){
@@ -6650,6 +6664,24 @@ document.addEventListener('DOMContentLoaded', function(){
     if(sv){ sv.textContent = state==='ok'?'已连接':(state==='bad'?'失败':'未接'); }
   }
 
+  /* /doctor 渠道明细：每渠道一枚胶囊，数字是账号数，异常只标角标。
+     数据来自 `accounts.byProvider`（宿主已经把「总数 / 停用 / 冷却 / 封」都算好了）。 */
+  function renderDoctorDetail(acc){
+    var rows = acc.byProvider || [];
+    if(rows.length === 0) return '';
+    var out = rows.map(function(row){
+      var off = (row.accounts||0) - (row.enabled||0);
+      var flags = [];
+      if(off>0) flags.push('停用'+off);
+      if(row.cooling>0) flags.push('冷却'+row.cooling);
+      if(row.blocked>0) flags.push('封'+row.blocked);
+      var cls = row.blocked>0 ? ' bad' : (row.cooling>0||off>0 ? ' warn' : '');
+      return '<i class="'+cls.trim()+'" title="'+esc(row.provider)+'"><b>'+esc(row.provider)+'</b> '+esc(String(row.accounts||0))+
+        (flags.length?(' · '+esc(flags.join(' '))):'')+'</i>';
+    }).join('');
+    return '<div class="api-detail">'+out+'</div>';
+  }
+
   function renderList(){
     var box=document.getElementById('apiList'); if(!box) return;
     box.innerHTML = CHECKS.map(function(c,i){
@@ -6658,8 +6690,11 @@ document.addEventListener('DOMContentLoaded', function(){
       var cls = r && !r.ok ? ' bad' : '';
       var ms = r ? (r.ms+'ms') : '—';
       var sub = r ? (r.ok ? r.sum : (r.code+' · '+r.msg)) : c.p;
-      return '<div class="api-row'+cls+'"><span class="st" style="color:'+(r?(r.ok?'#34d399':'#ef4444'):'var(--txt-3)')+'">'+st+'</span>'+
+      var html = '<div class="api-row'+cls+'"><span class="st" style="color:'+(r?(r.ok?'#34d399':'#ef4444'):'var(--txt-3)')+'">'+st+'</span>'+
         '<div class="nm">'+c.n+'<em>'+esc(sub)+'</em></div><span class="ms">'+ms+'</span></div>';
+      /* /doctor：把各渠道明细直接铺在这一行下面（用户 2026-11-24：别让我再去点）。 */
+      if(c.p==='/doctor' && r && r.ok && r.data && r.data.accounts) html += renderDoctorDetail(r.data.accounts);
+      return html;
     }).join('');
   }
   function esc(s){ return String(s).replace(/[&<>]/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[m];}); }
