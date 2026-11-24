@@ -4705,8 +4705,12 @@ if(CHANNELS.length){
     toast('已加一步，点它可以换成别的模型');
     /* ⚠️ 当场加的模型要**立刻探测能力**，否则要关掉插件重开才显示
        （用户 2026-11-21 报障）。缓存里没有这个键时探一次即可。 */
+    /* ⚠️ 只在**路由抽屉确实开着**时才重绘（2026-11-25）：它可能在抽屉收起后
+       才回调，那时重绘等于把用户已经离开的面板再画一遍。 */
     if(window.probeRoute){
-      window.probeRoute([def], function(){ if(window.__rerenderRoutes) window.__rerenderRoutes(); });
+      window.probeRoute([def], function(){
+        if(document.getElementById('routeSheet')?.classList.contains('show') && window.__rerenderRoutes) window.__rerenderRoutes();
+      });
     }
   };
 
@@ -4755,7 +4759,16 @@ if(CHANNELS.length){
     toast('已新增链路「'+name+'」，点任意一步换模型');
   };
 
+  /**
+   * ⚠️ **打开选择器前必须把其它抽屉全部收掉**（2026-11-25 用户报障）。
+   *
+   * 原先是直接 `classList.add('show')` 叠在路由抽屉上，于是同时有两个抽屉在开：
+   * `.sheet` 都是 `bottom:0` 的同一位置，弹层一出现就被下面那个盖住 ——
+   * 用户看到的就是「格子闪一下就没了」。第二个/第八个步骤出错的时间点，
+   * 正好是路由抽屉内容变高、盖得最严的时候。
+   */
   window.pickModel=function(ci,si){
+    closeSheets();
     pick={c:ci,s:si};
     var cur=ROUTES[ci].steps[si];
     document.getElementById('mpTitle').textContent='第 '+(si+1)+' 步 · 换成哪个';
@@ -4781,13 +4794,15 @@ if(CHANNELS.length){
         ROUTES[pick.c].steps[pick.s]={ch:el.getAttribute('data-ch'),m:el.getAttribute('data-m')};
         render();
         window.__routesSave(pick.c);
-        window.closeModelPicker();     /* 只收选择器，链路面板留在底下 */
+        window.closeModelPicker(true);  /* 只收选择器，回到链路面板 */
         toast('第 '+(pick.s+1)+' 步已换成 '+el.getAttribute('data-m'));
         /* 换完立刻探一次能力（同「加一步」：不重启也要看得到） */
         if(window.probeRoute){
           var st={ch:el.getAttribute('data-ch'), m:el.getAttribute('data-m')};
           delete window.CAP[st.ch+'/'+st.m];
-          window.probeRoute([st], function(){ if(window.__rerenderRoutes) window.__rerenderRoutes(); });
+          window.probeRoute([st], function(){
+            if(document.getElementById('routeSheet')?.classList.contains('show') && window.__rerenderRoutes) window.__rerenderRoutes();
+          });
         }
       };
     });
@@ -6421,12 +6436,26 @@ function chmRender(){
 
 /* ================= 账号「更多」抽屉：移出选号 / 禁用 / 删除 ================= */
 
-window.closeModelPicker=function(){
+/**
+ * 收起模型选择器。
+ *
+ * `back` 为真时回到路由链路抽屉（用户选完模型当然要继续看链路）。
+ *
+ * ⚠️ 2026-11-25 修：原先这里「下面还有别的 `show` 抽屉就保留遮罩」，可
+ * `pickModel` 打开前已经把其它抽屉收掉了 ⇒ `below` 恒为空 ⇒ 走 `closeSheets()`，
+ * 结果选完模型**整个链路面板一起关掉**。现在改为显式回退，不再靠猜测下层。
+ */
+window.closeModelPicker=function(back){
   var ms=document.getElementById('modelSheet');
   if(ms) ms.classList.remove('show');
+  if(back===true && document.getElementById('routeSheet')){
+    document.getElementById('mask').classList.add('show');
+    document.getElementById('routeSheet').classList.add('show');
+    window.__sheetLock(true);
+    return;
+  }
   var below=[].slice.call(document.querySelectorAll('.sheet.show')).filter(function(x){return x.id!=='modelSheet';});
   if(below.length){
-    /* 链路/其它面板还在，保留遮罩与锁页 */
     document.getElementById('mask').classList.add('show');
     window.__sheetLock(true);
   }else{
