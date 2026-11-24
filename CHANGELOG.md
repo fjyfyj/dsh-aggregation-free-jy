@@ -1,5 +1,29 @@
 # 变更记录
 
+## 1.6.4 — 2026-11-24
+
+### 国际版「网页会话」从隐藏环境变量变成面板开关（用户要求）
+
+原实现只认 `DSH_WORKBUDDY_INTL_WEB_SESSION=1` —— 一个只写在源码注释里的开关，
+用户问「为什么不做个开关？就隐藏的」。现在：
+
+- `auto-checkin.json` 新增 `intlWebSession`（默认 **false**，只有显式 true 才算开）；
+- 自动签到抽屉里多一行「国际版补一发网页会话」，保存时单独发一条 PATCH；
+- **环境变量仍有效，关系是「或」** —— 面板误关不会抹掉运维设的环境开关；
+- 启动时把开关推给执行层，避免「上次开着、重启后失效」。
+
+### 为什么国际版需要这一发
+
+实测（2026-11-24，账号 fjy54188）`POST /v2/billing/meter/checkin-activity-status` 返回：
+
+```json
+{"active":false,"today_checked_in":false,"streak_days":0,"daily_credit":100,"activity_name":""}
+```
+
+即**活动未开**（`active:false`、活动名为空）。这种情况下签到端点回 `41000`，
+积分改由「当日活跃」异步发放，而 `/v2/report` 上报与 `/activity/growth/streak` 只开连登、
+不进「当日活跃」计数 —— 只有 `POST /console/as/conversations/` 那一发才算。
+
 ## 1.6.3 — 2026-11-24
 
 ### 自检里把渠道明细直接铺出来（用户：别让我去点，点不出来）

@@ -4933,6 +4933,7 @@ window.copyText = function(txt, label){
 /* ---------------- 自动签到 ---------------- */
 window.SIGN = {
   on:true, h1:'09:00', h2:'21:00', rand:10,
+  intl:false,        /* 国际版「网页会话」开关（后端 auto-checkin.json 的 intlWebSession） */
   next:'—',          /* 由 signNextText() 按真实时刻算，不写死 */
   pending:[],        /* 待补渠道：后端没给就空着，不编名字 */
   last:'—'           /* 上次结果：没跑过就写「—」 */
@@ -4988,6 +4989,13 @@ window.openSignSheet = function(){
     +'<div class="signrow"><span class="lab">执行时刻（每天两次）</span>'
     +'<select id="sgH1">'+signTimeOptions(window.SIGN.h1)+'</select>'
     +'<select id="sgH2">'+signTimeOptions(window.SIGN.h2)+'</select></div>'
+    +'<div class="signrow"><span class="lab">国际版补一发网页会话</span>'
+    +'<label class="sw"><input type="checkbox" id="sgIntl"'+(window.SIGN.intl?' checked':'')+'><i></i></label></div>'
+    +'<div style="font-size:11px;color:var(--txt-3);line-height:1.6;margin:2px 0 6px">'
+    +'为什么需要：<b>www.workbuddy.ai</b> 的每日 100 积分挂在「活跃」上，活动没开时签到端点回 '
+    +'<code>41000</code>，只有「当日活跃」到了才发。这一发会去上游建一个标题 <b>Hi</b> 的会话，'
+    +'所以默认关着 —— 开了之后你的账号里每天会多一个这样的会话，别奇怪。'
+    +'<br>只在今天确实有签到痕迹时才发；活动未开（<code>inactive</code>）不发。</div>'
     +'<div class="signrow"><span class="lab">随机浮动</span>'
     +'<input type="number" id="sgRand" min="0" max="60" value="'+window.SIGN.rand+'"><span>分钟</span></div>'
     +'<div style="font-size:11px;color:var(--txt-3);line-height:1.6;margin:2px 0 6px">'
@@ -5016,6 +5024,8 @@ window.saveSign = function(){
   if(h1) window.SIGN.h1=h1;
   if(h2) window.SIGN.h2=h2;
   window.SIGN.rand = Math.max(0, Math.min(60, parseInt(document.getElementById('sgRand').value,10)||0));
+  var intlEl=document.getElementById('sgIntl');
+  var intl = !!(intlEl&&intlEl.checked);
   window.SIGN.next = window.signNextText();
   signBrief();
   /* 落库 + 同步页面所有显示自动领取时间的地方（主卡副行 / 统计卡 / 自检） */
@@ -5039,7 +5049,14 @@ window.saveSign = function(){
       })
       .catch(function(e){ toast('自动签到开关保存失败：'+((e&&e.msg)||e.code||'接口没响应')); })
       .then(function(){
-        return window.dshCall('/settings', {method:'PATCH', body:{signAt:times, jitMin:window.SIGN.rand}});
+        // 国际版网页会话开关：单独一条（端点要求一次只改一件事），失败不阻塞后面的保存。
+        return window.dshCall('/autocheckin', {method:'PATCH', body:{intlWebSession: intl}})
+          .then(function(ac){
+            window.SIGN.intl = (ac && ac.intlWebSession === true);
+          }, function(e){ toast('国际版网页会话开关没保存上：'+((e&&e.msg)||e.code||'接口没响应')); })
+          .then(function(){
+            return window.dshCall('/settings', {method:'PATCH', body:{signAt:times, jitMin:window.SIGN.rand}});
+          });
       })
       .then(function(d){
         var arr=(d&&Array.isArray(d.signAt))?d.signAt:times;
@@ -7039,6 +7056,7 @@ document.addEventListener('DOMContentLoaded', function(){
           var on = ac.enabled === true;
           var times = (Array.isArray(ac.times) && ac.times.length) ? ac.times : ['09:00','21:00'];
           window.__applySignAt(times, typeof ac.jitterMinutes==='number'?ac.jitterMinutes:0, on);
+          window.SIGN.intl = ac.intlWebSession === true;
         }).catch(function(){});
         if(Array.isArray(d.signAt) || typeof d.jitMin==='number'){
           window.__applySignAt(Array.isArray(d.signAt)?d.signAt:['09:00','21:00'],
