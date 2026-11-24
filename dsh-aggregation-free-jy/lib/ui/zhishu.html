@@ -732,11 +732,16 @@ html.sheet-open,html.sheet-open body{overflow:hidden!important;overscroll-behavi
 /* 内置「幸运儿」：它不是一条可编辑的链路，而是一句选号策略说明 ——
    用整张卡片的尺寸去装两行字，比自建链路还显眼（用户 2026-11-25：太大了，看了难受）。
    这里压成一行紧凑卡片：小字号、小内边距、说明只留一句，不再撑成两行框体。 */
-.rt-card.rt-builtin{padding:8px 10px;margin-bottom:8px;border-radius:11px;background:rgba(255,255,255,.02)}
-.rt-card.rt-builtin .rt-h{gap:7px}
-.rt-card.rt-builtin .rt-n b{font-size:11.5px;color:var(--txt-2);font-weight:600}
-.rt-card.rt-builtin .rt-n span{font-size:9.5px;line-height:1.35;display:block;margin-top:1px}
-.rt-card.rt-builtin .cap-chip{padding:1px 6px!important;font-size:9px!important;margin-right:0!important;opacity:.75}
+/* ⚠️ 第一版压得太狠（11.5px / 9.5px），用户当场回「字都展示不全，鬼知道它的作用」
+   —— 紧凑 ≠ 缩字。这里保留降低的**内边距与背景**，字号回到正文可读区间：
+   标题与自建链路同级（13px），说明 11px 且允许换行，不再 ellipsis 截断。 */
+.rt-card.rt-builtin{padding:9px 11px;margin-bottom:8px;border-radius:12px;background:rgba(255,255,255,.03)}
+.rt-card.rt-builtin .rt-h{gap:8px;align-items:flex-start}
+.rt-card.rt-builtin .rt-n b{font-size:13px;font-weight:600}
+.rt-card.rt-builtin .rt-n span{font-size:11px;line-height:1.5;display:block;margin-top:2px;
+  white-space:normal;overflow:visible;text-overflow:clip}
+.rt-card.rt-builtin .cap-chip{padding:2px 7px!important;font-size:10px!important;margin-right:0!important}
+.rt-card.rt-builtin .sw{flex:none;margin-top:2px}
 /* 链路步骤下的能力标签：看图 / 思考档位 / 上下文窗口 */
 .rt-cap{display:inline-flex;gap:4px;flex-wrap:wrap;margin-top:3px}
 .rt-cap i{font-style:normal;font-size:9.5px;line-height:1;padding:2px 5px;border-radius:5px;
@@ -4353,16 +4358,17 @@ if(CHANNELS.length){
          而是 aggregate 选号策略（按临期升序）在路由列表里的**说明位**。 */
       if(r.builtin){
         var on = window.LUCKY_ON !== false;
-        /* ⚠️ 说明只留**一句**（2026-11-25）：原来「内置 · 排在最后 · 已开启…」
-           再加一整段解释，把这张只读卡片撑得比可编辑链路还高。完整说明挪到
-           `title` 与开关后的 toast 里 —— 想细看的人点一下开关就能看到。 */
+        /* ⚠️ 说明必须**写出来**，不能只塞 title：手机上长按出提示这一步没人会做，
+           缩成「已开启 · 临期优先」四个字等于没说清它是干什么的（用户 2026-11-25）。
+           「太大」要解决的是**外框与留白**（见 `.rt-card.rt-builtin` 的 padding/圆角），
+           不是字号与文字量 —— 上一版把两件事混在一起，缩得字都看不全。 */
         var tip = on
-          ? '候选按「临期升序」排：越早作废的额度先用掉，同档再挑便宜的'
-          : '候选按你在账号池里拖出来的手工顺序走，临期不再优先';
-        h+='<div class="rt-card rt-builtin'+(on?'':' off')+'"><div class="rt-h" style="cursor:default" title="'+tip+'">'
+          ? '已开启：候选按「临期升序」排 —— 越早作废的额度先用掉，同档再挑便宜的'
+          : '已关闭：候选按你在账号池里拖出来的手工顺序走，临期不再优先';
+        h+='<div class="rt-card rt-builtin'+(on?'':' off')+'">'
+          +'<div class="rt-h" style="cursor:default">'
           +'<div class="rt-n"><b>'+r.name+'</b>'
-          +'<span>'+(on?'已开启 · 临期优先':'已关闭 · 手工顺序')+'</span></div>'
-          +'<span class="cap-chip">内置</span>'
+          +'<span>'+tip+'</span></div>'
           +'<label class="sw"><input type="checkbox" '+(on?'checked':'')
             +' onchange="window.toggleLucky(this.checked)"><i></i></label>'
           +'</div></div>';
