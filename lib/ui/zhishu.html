@@ -657,7 +657,12 @@ body{
 .chm-list{display:flex;flex-direction:column}
 .chm-row{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}
 .chm-row:last-child{border-bottom:none}
-.chm-row.off{opacity:.52}
+/* ⚠️ 2026-11-25 修：原来 `.chm-row.off{opacity:.52}` 把**整行**降透明度，
+   连右侧「显示」开关（`.chm-sw`）也跟着暗了 —— 用户报「冻结后不管显示开还是关都变暗」。
+   显示开关的开关态**只由它自己的 .on 决定**，不能被父行冻结状态拖累。
+   故改成只给头像与文字降透明度，按钮/开关保持原样。 */
+.chm-row.off .ava,
+.chm-row.off .chm-t{opacity:.52}
 .chm-row .ava{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;
   font-size:12px;font-weight:800;color:#fff;flex:none}
 .chm-t{flex:1;min-width:0}

@@ -1,5 +1,29 @@
 # 变更记录
 
+## 1.7.4 — 2026-11-25
+
+### 修「管理渠道里冻结后，显示开关跟着变暗」
+
+用户报：点「冻结」后，右侧「显示」开关不管开还是关都变暗了；应该开时亮、关时暗。
+
+根因：`.chm-row.off{opacity:.52}` 把**整行**降透明度，而显示开关 `.chm-sw` 是子元素，
+跟着一起暗。开关自身的类名判断是对的（`shown = !c.hidden`，与 `frozen` 无关），
+纯粹被父行透明度拖累。
+
+改：变暗范围从整行缩小到**只有头像与文字**
+（`.chm-row.off .ava, .chm-row.off .chm-t{opacity:.52}`），显示开关与冻结按钮保持原亮度。
+现在显示开 = 亮、显示关 = 暗，与是否冻结无关。
+
+### 只读排查记录：渠道开关「不进路由、不显示模型」
+
+- **不显示模型**：确认做到。已关卡片开关的 5 家 + 冻结的 codearts，`/v1/models` 里模型数全为 0。
+  `model-catalog.js:416` 在 `providerClosedFor(provider)===true` 时返回 `[]`。
+- **不进路由**：**未做到**。链路（combo）派发路径 `candidatesFor → availableByModel →
+  getAvailableAccount → candidateAccounts`（以及主路径 `credential-resolver.candidatesOf`）
+  四处都**不检查 providerClosed / frozen**；而卡片开关只写关闭意图、不停用账号（为保留签到）。
+  故关掉开关的渠道若出现在某条链路里，该链路仍会尝试调用它。
+  此项用户只要求排查，未修改；要修的话说一声。
+
 ## 1.7.3 — 2026-11-25
 
 ### 1. 修「渠道展开后收不回去」
