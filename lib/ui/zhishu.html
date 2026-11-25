@@ -865,6 +865,13 @@ html.sheet-open,html.sheet-open body{overflow:hidden!important;overscroll-behavi
 .mp-grp .gh .ava{width:20px;height:20px;border-radius:6px;font-size:10px;font-weight:800;color:#fff;
   display:flex;align-items:center;justify-content:center}
 .mp-list{display:flex;flex-wrap:wrap;gap:6px}
+/* 渠道分组头做成可点的一行：名称 + 模型数 + 展开箭头（默认只展开当前步骤的渠道）。 */
+.mp-gh{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.mp-grp .gh .mp-ghn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mp-grp .gh .mp-ghc{font-size:10px;color:var(--txt-3);flex:none}
+.mp-grp .gh .mp-ghx{font-size:16px;color:var(--txt-3);flex:none;transition:transform .2s}
+.mp-grp.open .gh .mp-ghx{transform:rotate(180deg)}
+.mp-grp.open .gh{color:var(--txt)}
 .mp-chip{padding:5px 10px;border-radius:99px;font-size:11px;color:var(--txt-2);
   border:1px solid var(--line-2);background:rgba(255,255,255,.04);cursor:pointer}
 .mp-chip.on{color:var(--acc-2);border-color:rgba(76,141,255,.5);background:rgba(76,141,255,.12)}
@@ -4827,38 +4834,61 @@ if(CHANNELS.length){
     document.getElementById('mpTitle').textContent='第 '+(si+1)+' 步 · 换成哪个';
     document.getElementById('mpSub').textContent=ROUTES[ci].name+' · 当前 '+cur.m;
     var h='';
+    /**
+     * 每个渠道的模型清单先存这里，**展开时才拼 DOM**。
+     *
+     * ⚠️⚠️ 必须真的不拼（而不是拼了再 `display:none`）—— 2026-11-25 第二次实测：
+     * 一次塞 144 个 chip / 约 2.7 万字符，手机上主流程被占住几百毫秒；
+     * 期间打开面板那一发的**尾随 click** 被排到渲染之后才派发，落点压在刚出现的
+     * 遮罩上 ⇒ 面板自己关掉。`display:none` 的节点照样要解析、照样建 DOM，
+     * 省不下这段耗时，所以这里彻底不生成。
+     */
+    var mpData={};
     CHANNELS.forEach(function(c){
       /**
        * ⚠️ **当前这一步所属的渠道永不被过滤**（2026-11-25 用户报障「选了小力孩，
-       * 渠道从 16 个变成 15 个」）。
-       *
-       * 原判据只有两条：`frozen` 与「可选模型数为 0 就整组不画」。而小力孩只有
-       * **1 个模型**，一旦它被后台刷新成 `off`（或 `models` 暂时为空），
-       * 整组就从选择器里消失 —— 用户看到的是「渠道少了一个」，且再也选不回来。
-       * 对**当前步骤**的渠道，永远把它的现有模型画出来（空则画占位），
-       * 这样起码能看见、能点、能改回别的。
+       * 渠道从 16 个变成 15 个」）。原判据只有 `frozen` 与「可选模型数为 0 就不画」，
+       * 而小力孩只有 1 个模型，被后台刷新成 `off` 后整组消失且再也选不回来。
        */
       var isCurrent=(c.id===pick.ch);
-      if(c.frozen && !isCurrent) return;        /* 冻结渠道的模型不出现在链路选择里 */
+      if(c.frozen && !isCurrent) return;
       var offs=c.off||[];
       var mods=(c.models||[]).filter(function(m){return offs.indexOf(m)<0;});
       if(!mods.length && isCurrent && cur && cur.m) mods=[cur.m];
       if(!mods.length) return;
-      h+='<div class="mp-grp"><div class="gh"><span class="ava" style="background:'+c.g+'">'+c.letter+'</span>'+c.name+'</div><div class="mp-list">';
-      mods.forEach(function(m){
-        var nm=(c.modelNames && c.modelNames[m]) || m;
-        h+='<div class="mp-chip'+(m===cur.m?' on':'')+'" data-ch="'+c.id+'" data-m="'+m+'">'
-          +'<b>'+nm+'</b>'+(nm!==m?'<span style="color:var(--txt-3);font-size:10px;margin-left:4px">'+m+'</span>':'')+'</div>';
-      });
-      h+='</div></div>';
+      mpData[c.id]=mods.map(function(m){ return [m, (c.modelNames && c.modelNames[m]) || m]; });
+      var open=(c.id===pick.ch);
+      h+='<div class="mp-grp'+(open?' open':'')+'" data-grp="'+c.id+'">'
+        +'<div class="gh mp-gh">'
+        +'<span class="ava" style="background:'+c.g+'">'+c.letter+'</span>'
+        +'<span class="mp-ghn">'+c.name+'</span>'
+        +'<span class="mp-ghc">'+mods.length+'</span>'
+        +'<span class="material-icons mp-ghx">expand_more</span></div>'
+        +'<div class="mp-list"'+(open?'':' hidden')+'>'
+        +(open?mpChipsHtml(c.id):'')
+        +'</div></div>';
     });
+
+    /** 单个渠道的 chip 片段（展开时调用）。 */
+    function mpChipsHtml(chId){
+      var rows=mpData[chId]||[];
+      var out='';
+      for(var k=0;k<rows.length;k++){
+        var m=rows[k][0], nm=rows[k][1];
+        out+='<div class="mp-chip'+(m===cur.m?' on':'')+'" data-ch="'+chId+'" data-m="'+m+'">'
+          +'<b>'+nm+'</b>'
+          +(nm!==m?'<span style="color:var(--txt-3);font-size:10px;margin-left:4px">'+m+'</span>':'')
+          +'</div>';
+      }
+      return out;
+    }
+
     var body=document.getElementById('mpBody');
     body.innerHTML=h;
     /**
      * 按 `rid` 重新定位链路（索引可能已被 `__feedRoutes` 替换过的数组带偏）。
-     *
      * 找不到链路时退回索引，再不行就如实报错 —— 绝不写成
-     * `ROUTES[pick.c].steps[pick.s]=…`（那是上一版的崩溃点）。
+     * `ROUTES[pick.c].steps[pick.s]=…`（那是 1.6.7 的崩溃点）。
      */
     function targetRoute(){
       if(pick.rid){
@@ -4867,40 +4897,56 @@ if(CHANNELS.length){
       var r=ROUTES[pick.c];
       return (r && r.steps) ? {route:r, index:pick.c} : null;
     }
-    /**
-     * 该链路里「当前这一步」的索引：优先用记下的模型 id 匹配，
-     * 匹配不到才用原始 `si`（步骤被上移/下移过时这一步才有意义）。
-     */
+    /** 该链路里「当前这一步」的索引：优先按模型 id 匹配，匹配不到才用原始 `si`。 */
     function targetStep(route){
       if(pick.rm){
         for(var k=0;k<route.steps.length;k++) if(route.steps[k] && route.steps[k].m===pick.rm) return k;
       }
       return pick.s;
     }
-    body.querySelectorAll('.mp-chip').forEach(function(el){
-      el.onclick=function(){
-        /* ⚠️ 先把 data-* 读出来再动状态：`el` 可能在重画后已经脱离文档，
-           但属性值仍然有效；反过来（先改 ROUTES 再读 el）就可能读到空。 */
-        var ch=el.getAttribute('data-ch'), m=el.getAttribute('data-m');
-        var hit=targetRoute();
-        if(!hit){ window.closeModelPicker(); toast('链路不见了，刷新一下再试'); return; }
-        var si2=targetStep(hit.route);
-        if(!hit.route.steps[si2]){ window.closeModelPicker(); toast('这一步不见了，刷新一下再试'); return; }
-        hit.route.steps[si2]={ch:ch, m:m};
-        render();
-        window.__routesSave(hit.index);
-        window.closeModelPicker(true);  /* 只收选择器，回到链路面板 */
-        toast('第 '+(si2+1)+' 步已换成 '+m);
-        /* 换完立刻探一次能力（同「加一步」：不重启也要看得到） */
-        if(window.probeRoute){
-          var st={ch:ch, m:m};
-          delete window.CAP[st.ch+'/'+st.m];
-          window.probeRoute([st], function(){
-            if(document.getElementById('routeSheet')?.classList.contains('show') && window.__rerenderRoutes) window.__rerenderRoutes();
-          });
-        }
-      };
-    });
+    /**
+     * **一个**事件委托，代替 144 个 `onclick`。
+     *
+     * ⚠️ 原来 `body.querySelectorAll('.mp-chip').forEach(...)` 给每个 chip 绑一个闭包，
+     * 展开/收起后新生成的 chip 收不到事件（也正是"点了没反应"类问题的来源）。
+     * 委托后与 DOM 重建无关，永远有效。
+     */
+    body.onclick=function(e){
+      var t=e.target;
+      if(!t || !t.closest) return;
+      var gh=t.closest('.mp-gh');
+      if(gh){
+        var grp=gh.parentNode;
+        if(!grp) return;
+        var list=grp.querySelector('.mp-list');
+        if(!list) return;
+        var openNow=grp.classList.toggle('open');
+        if(openNow && !list.innerHTML.trim()) list.innerHTML=mpChipsHtml(grp.getAttribute('data-grp'));
+        if(openNow) list.removeAttribute('hidden'); else list.setAttribute('hidden','');
+        return;
+      }
+      var chip=t.closest('.mp-chip');
+      if(!chip) return;
+      /* ⚠️ 先把 data-* 读出来再动状态：`chip` 可能已脱离文档，但属性值仍然有效。 */
+      var ch=chip.getAttribute('data-ch'), m=chip.getAttribute('data-m');
+      var hit=targetRoute();
+      if(!hit){ window.closeModelPicker(); toast('链路不见了，刷新一下再试'); return; }
+      var si2=targetStep(hit.route);
+      if(!hit.route.steps[si2]){ window.closeModelPicker(); toast('这一步不见了，刷新一下再试'); return; }
+      hit.route.steps[si2]={ch:ch, m:m};
+      render();
+      window.__routesSave(hit.index);
+      window.closeModelPicker(true);  /* 只收选择器，回到链路面板 */
+      toast('第 '+(si2+1)+' 步已换成 '+m);
+      /* 换完立刻探一次能力（同「加一步」：不重启也要看得到） */
+      if(window.probeRoute){
+        var st={ch:ch, m:m};
+        delete window.CAP[st.ch+'/'+st.m];
+        window.probeRoute([st], function(){
+          if(document.getElementById('routeSheet')?.classList.contains('show') && window.__rerenderRoutes) window.__rerenderRoutes();
+        });
+      }
+    };
     window.__sheetOpenedAt = Date.now();
     document.getElementById('mask').classList.add('show');
     document.getElementById('modelSheet').classList.add('show');
@@ -6585,8 +6631,32 @@ window.closeModelPicker=function(back){
  * 与模型数无关，也与版本无关 —— 所以 1.4.2 上步骤多到 20+ 时同样会犯：
  * 步骤一多，抽屉高度变化，手指落点更容易压到遮罩上。
  */
+/**
+ * 遮罩关闭判据：**这一次交互的按下点必须就在遮罩上**。
+ *
+ * ⚠️⚠️ 400ms 时间窗不够用（2026-11-25 第二次实测仍然闪）：
+ * 打开选择器要往 `#mpBody` 里塞 144 个 chip（约 2.7 万字符），主流线程被占着，
+ * 那一发**尾随 click 会被排到渲染结束之后**才派发 —— 很可能已经过了 400ms，
+ * 于是时间窗形同虚设。任何基于「多久之后」的判据都会被渲染耗时推翻。
+ *
+ * 换成语义判据：`#mask` 的关闭走 `pointerdown` 记下的落点。用户点 chip/按钮打开面板时，
+ * `pointerdown` 发生在 chip 上，尾随 click 落在遮罩时 `__pdOnMask` 为 false ⇒ 不关。
+ * 真正的「点遮罩空白处」会产生新的 pointerdown 且 target 就是遮罩 ⇒ 正常关闭。
+ */
+/* 记录每次交互的「按下点是否在遮罩上」：见 maskTap 的注释。capture 阶段取原始 target。 */
+(function(){
+  function rec(e){
+    var t=e.target;
+    window.__pdOnMask = !!(t && t.id === 'mask');
+  }
+  document.addEventListener('pointerdown', rec, true);
+  /* 老 WebView 没有 pointerdown 时用 touchstart 兜底（两者都注册不会重复计，幂等赋值）。 */
+  document.addEventListener('touchstart', rec, true);
+})();
+
 window.maskTap=function(){
-  if(Date.now() - (window.__sheetOpenedAt || 0) < 400) return;
+  if(Date.now() - (window.__sheetOpenedAt || 0) < 200) return;
+  if(window.__pdOnMask === false) return;
   var ms=document.getElementById('modelSheet');
   if(ms && ms.classList.contains('show')){
     var below=[].slice.call(document.querySelectorAll('.sheet.show')).filter(function(x){return x.id!=='modelSheet';});
