@@ -4691,13 +4691,35 @@ if(CHANNELS.length){
         .then(function(d){ if(d&&d.route&&d.route.id) r.id=d.route.id; after(); })
         .catch(function(e){ toast('链路保存失败：'+((e&&e.msg)||e.code||'接口没响应')); });
     }
+    /**
+     * ⚠️⚠️ **保存失败时绝不能刷新**（真实缺陷，2026-11-25）。
+     *
+     * 原来两个请求都 `.catch(() => null)`，然后无条件 `Promise.all(jobs).then(after)`
+     * ⇒ **即使保存被后端拒绝**（例如 409「链路至少要留一个模型」、去重后少一步），
+     * `after()` 照样跑 `refreshRoutesPicker()` ⇒ 用**服务端那份旧数据**重画
+     * ⇒ 用户刚加的那一行凭空消失，而界面上什么错都没报。
+     *
+     * 这就是「闪一下就没了」的最后一环：即使不造重复步骤，只要保存不成功，
+     * 本地状态也会被服务端数据覆盖。
+     *
+     * 现在：步骤保存失败就**保留本地状态**并明确报错，不刷新。
+     */
+    var stepFail=null;
     var jobs=[window.dshCall('/routes/'+encodeURIComponent(r.id)+'/steps',
-      {method:'PUT',body:{steps:steps}}).catch(function(){ return null; })];
+      {method:'PUT',body:{steps:steps}})
+      .then(function(d){ if(d && d.ok===false){ stepFail=d.msg||d.code||'保存被拒绝'; } return d; })
+      .catch(function(e){ stepFail=(e&&(e.msg||e.code))||'接口没响应'; return null; })];
     if(patch && Object.keys(patch).length){
       jobs.push(window.dshCall('/routes/'+encodeURIComponent(r.id),
         {method:'PATCH',body:patch}).catch(function(){ return null; }));
     }
-    return Promise.all(jobs).then(after);
+    return Promise.all(jobs).then(function(){
+      if(stepFail){
+        toast('这一步没能保存（'+stepFail+'），已保留在你看到的界面上');
+        return;
+      }
+      after();
+    });
   };
   /* 整条链路删掉（要二次确认） */
   window.delRoute=function(i){
@@ -4745,21 +4767,72 @@ if(CHANNELS.length){
     window.__routesSave(ci);
     toast('第 '+(si+1)+' 步 ↔ 第 '+(j+1)+' 步，顺序已调整');
   };
-  /* 给链路加一步（默认接在这个渠道的下一个模型） */
-  window.addStep=function(ci){
-    var last=ROUTES[ci].steps[ROUTES[ci].steps.length-1];
-    var def={ch:'ds',m:'deepseek-v3'};
-    if(last){
-      var c=chOf(last.ch);
-      var offs=c&&c.off?c.off:[];
-      var models=c&&c.models?c.models.filter(function(m){return offs.indexOf(m)<0;}):[];
-      var nxt=models.length>1?models[1]:last.m;
-      def={ch:last.ch,m:nxt};
+  /**
+   * 给链路加一步。
+   *
+   * ## ⚠️⚠️ 绝不能造出**重复**的一步（真实缺陷，2026-11-25 定位）
+   *
+   * 原实现：拿上一个渠道的 `models[1]`（同渠道的下一个模型）；当那个渠道
+   * **可用模型不足 2 个**时回落成 `last.m` —— 也就是**和上一步一模一样**。
+   *
+   * 而后端 `normalizeCombos` 会**去重**（`seenMember`）⇒ 重复的那一步被静默丢弃
+   * ⇒ 保存回来的链路少一步 ⇒ 前端 `__feedRoutes` 用服务端数据重画
+   * ⇒ **刚加的那一行消失** —— 正是用户说的「闪一下就没了」。
+   *
+   * 两个渠道会踩中：
+   * - 小力孩（xlh）：总共只有 1 个模型；
+   * - 魔搭（modelscope）：30 个模型曾被整体禁用，可用数 = 0。
+   *
+   * 所以这里改成：**在整条链路里挑一个还没用过的可用模型**；
+   * 同渠道有就用同渠道的下一个，没有就换别的渠道。
+   *
+   * @param {string[]} usedKeys - 已占用模型的 `ch\0m` 键集合
+   */
+  function pickUnusedModel(usedKeys, lastCh, lastModel){
+    var usableOf=function(c){
+      var offs=(c&&c.off)||[];
+      return ((c&&c.models)||[]).filter(function(m){ return offs.indexOf(m)<0; });
+    };
+    /* ① 同一个渠道的下一个（跳过已用过的） */
+    if(lastCh){
+      var c0=chOf(lastCh);
+      var mods0=usableOf(c0);
+      for(var i=0;i<mods0.length;i++){
+        if(lastModel && mods0[i]===lastModel) continue;
+        if(usedKeys[lastCh+'\u0000'+mods0[i]]) continue;
+        return {ch:lastCh, m:mods0[i]};
+      }
     }
-    ROUTES[ci].steps.push(def);
+    /* ② 换别的渠道：挑第一个有可用模型、且该模型没被用过的 */
+    for(var k=0;k<CHANNELS.length;k++){
+      var c=CHANNELS[k];
+      if(c.frozen) continue;
+      var mods=usableOf(c);
+      for(var j=0;j<mods.length;j++){
+        if(usedKeys[c.id+'\u0000'+mods[j]]) continue;
+        return {ch:c.id, m:mods[j]};
+      }
+    }
+    return null;
+  }
+  window.addStep=function(ci){
+    var route=ROUTES[ci];
+    if(!route || !route.steps) { toast('这条链路不见了，刷新一下再试'); return; }
+    var last=route.steps[route.steps.length-1];
+    /* 已占用的模型（`ch\0m`） */
+    var usedKeys={};
+    route.steps.forEach(function(st){ usedKeys[st.ch+'\u0000'+st.m]=true; });
+    var def=pickUnusedModel(usedKeys, last&&last.ch, last&&last.m);
+    if(!def){
+      /* 所有可用模型都已经在链路里了：这一步只能是重复的（后端会去重 ⇒ 会消失）。
+         这种情况**如实告诉用户**，不要偷偷加一步再让它闪没。 */
+      toast('可用模型都已经在这条链路里了；点某一步再换成别的模型');
+      return;
+    }
+    route.steps.push(def);
     render();
     window.__routesSave(ci);
-    toast('已加一步，点它可以换成别的模型');
+    toast('已加一步：'+(chOf(def.ch)?chOf(def.ch).name:def.ch)+' · '+def.m);
     /* ⚠️ 当场加的模型要**立刻探测能力**，否则要关掉插件重开才显示
        （用户 2026-11-21 报障）。缓存里没有这个键时探一次即可。 */
     /* ⚠️ 只在**路由抽屉确实开着**时才重绘（2026-11-25）：它可能在抽屉收起后
