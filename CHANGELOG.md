@@ -1,5 +1,42 @@
 # 变更记录
 
+## 1.7.8 — 2026-11-26
+
+### 修「WorkBuddy 国际版活动没开的日子，模拟客户端发消息那发永远不发」
+
+用户报障：国际版每日领取和别家不同——活动没开时积分靠「当日活跃」异步发放、
+次日到账，而「当日活跃」只认 `POST /console/as/conversations/`（模拟客户端建会话）。
+排查发现这发**从来没发出去**。
+
+真实链路（只读排查确认）：
+
+1. 预检 `fetchStatus` 回 `active:false` ⇒ `outcome={kind:'inactive'}`
+   （实测账号 `active:false`、`activity_name:""`、`/daily-checkin` 回 `10001` 活动未开启）；
+2. `afterClaimNote` 虽被调用，但 `keepWorkBuddyIntlActivity` 首行闸门
+   `if(kind!=='claimed' && kind!=='already-claimed') return` ⇒ **`inactive` 被挡掉**；
+3. 于是 `intlWebSession` 开关在这些天完全没机会生效，用户一分拿不到。
+
+改（`lib/workbuddy-intl-activity.js`）：
+
+- **放行 `inactive`**：活动没开的日子也发「网页会话」那发（只发会话、不发连登上报——
+  那时上报无意义），让当日活跃成立、积分次日到账；
+- `failed` 仍什么都不发（凭据/网络没成，发活跃无意义且污染诊断）；
+- **按账号 + UTC+8 自然日去重**（`webSessionSentOn` Map）：同一天最多发一次会话，
+  防当初加闸门要防的「00:00 / 10:00 两段各造一个 Hi 会话」。进程内去重，重启当天
+  最多多发一次（上游对同日同账号建会话本就幂等）；
+- `claimed`/`already-claimed` 行为不变（活动开着照旧上报 + 会话）。
+
+实测四结局（桩，`keepWorkBuddyIntlActivity`）：
+
+| outcome | 会话发出 | 说明 |
+|---|---|---|
+| inactive 第一次 | ✓ | 活动未开，靠活跃次日到账 |
+| inactive 第二次 | ✗ | 当天已发过，跳过 |
+| claimed | ✓ | 上报 + 会话 |
+| failed | ✗ | 什么都不发 |
+
+回归全绿。
+
 ## 1.7.7 — 2026-11-26
 
 ### 修「小力孩没有注册入口，只有肖恩有」（1.7.6 遗漏）
