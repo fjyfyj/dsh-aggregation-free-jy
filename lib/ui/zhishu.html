@@ -865,6 +865,11 @@ html.sheet-open,html.sheet-open body{overflow:hidden!important;overscroll-behavi
 .mp-grp .gh .ava{width:20px;height:20px;border-radius:6px;font-size:10px;font-weight:800;color:#fff;
   display:flex;align-items:center;justify-content:center}
 .mp-list{display:flex;flex-wrap:wrap;gap:6px}
+/* ⚠️⚠️ 必须显式写这条（真实缺陷 2026-11-25）：`[hidden]` 的 `display:none` 来自
+   **浏览器默认样式表**，优先级最低；作者样式里的 `.mp-list{display:flex}` 会把它
+   整个盖掉 ⇒ `setAttribute('hidden','')` 看起来毫无效果 ⇒ 「展开能开，收不回去」。
+   这不是 JS 的错，是 CSS 特异性。 */
+.mp-list[hidden]{display:none}
 /* 渠道分组头做成可点的一行：名称 + 模型数 + 展开箭头（默认只展开当前步骤的渠道）。 */
 .mp-gh{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .mp-grp .gh .mp-ghn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -5006,6 +5011,33 @@ if(CHANNELS.length){
       if(!hit){ window.closeModelPicker(); toast('链路不见了，刷新一下再试'); return; }
       var si2=targetStep(hit.route);
       if(!hit.route.steps[si2]){ window.closeModelPicker(); toast('这一步不见了，刷新一下再试'); return; }
+      /**
+       * ⚠️⚠️ **同一条链路里不许出现重复模型**（真实缺陷，2026-11-25）。
+       *
+       * 后端 `normalizeCombos` 会按 `provider\0model` 去重并**静默丢弃**重复项 ⇒
+       * 用户把某一步换成「已经在链路里出现过的模型」时，保存回来的链路会**少一步**，
+       * 界面刷新后就**凭空少一行**（用户：「我明明加了 7 步，选了个重复的，直接变 6 步」）。
+       *
+       * 去重本身是对的（重复步骤没有兜底意义），错的是**静默**。现在：
+       * 先找出冲突的那一步，**明确提示**并按用户意愿处理，绝不悄悄吞掉一行。
+       */
+      var dupAt=-1;
+      for(var dk=0; dk<hit.route.steps.length; dk++){
+        var st=hit.route.steps[dk];
+        if(st && st.ch===ch && st.m===m && dk!==si2){ dupAt=dk; break; }
+      }
+      if(dupAt>=0){
+        /**
+         * **拒绝这次选择，并把话说清楚**。
+         *
+         * 不做「确认后继续」：继续的后果是后端去重、链路少一行 —— 那正是用户
+         * 抱怨的「7 行变 6 行」。要么不重复，要么用户自己去把第 N 步改掉。
+         * 选择器**保持打开**，用户可以直接点别的模型，不用重新走一遍。
+         */
+        var dupName=chOf(ch)?chOf(ch).name:ch;
+        toast('「'+(dupName||ch)+' · '+m+'」已经是第 '+(dupAt+1)+' 步了；同一条链路里重复没有意义，换个模型');
+        return;
+      }
       hit.route.steps[si2]={ch:ch, m:m};
       render();
       window.__routesSave(hit.index);
