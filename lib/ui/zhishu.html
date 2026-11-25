@@ -6329,11 +6329,21 @@ function addRender(){
         + 'border-radius:10px;color:var(--txt);font-size:12px;padding:0 11px;outline:none;'
         + 'font-family:'+(f.secret?'var(--mono)':'inherit')+'">';
     });
+    /* 注册入口（2026-11-26）：小力孩 / 肖恩在 auth.methods 里带 signupUrl，
+       密码表单下面给一个「去注册」。只允许 http(s)，防后端数据注入 javascript:。 */
+    var signup = '';
+    if(typeof m.signupUrl==='string' && /^https?:\/\//i.test(m.signupUrl)){
+      signup = '<div class="add-lead" style="margin-top:12px;padding:9px 11px">'
+        + '还没有账号？<a onclick="window.__openUrl(\''+m.signupUrl+'\')" '
+        + 'style="color:var(--acc-2);text-decoration:underline;cursor:pointer">去 ' + c.name + ' 官网注册 ›</a>'
+        + '<span class="add-lead-sub">注册后拿账号密码回来填上面两栏</span></div>';
+    }
     content =
       '<div class="cap-note" style="margin-top:12px">'+(m.hint||'这种渠道要输凭据登录，插件会拿它换一次会话并顺手测通，再存进账号库。')+'</div>'
       + fs
       + '<div class="cap-foot"><span class="cap-chip on" style="flex:1;text-align:center;padding:11px 0" onclick="window.addSubmit()">'
-      + (m.type==='apikey'?'保存 Key 并测通':(m.type==='aksk'?'保存 AK/SK 并测通':'登录并测通'))+'</span></div>';
+      + (m.type==='apikey'?'保存 Key 并测通':(m.type==='aksk'?'保存 AK/SK 并测通':'登录并测通'))+'</span></div>'
+      + signup;
   }
 
   /* 顶部那句副标题跟着方式变，别一直写「浏览器里登录一次」 */

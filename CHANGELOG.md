@@ -1,5 +1,25 @@
 # 变更记录
 
+## 1.7.6 — 2026-11-26
+
+### 小力孩 / 肖恩：添加账号面板加「去官网注册」入口
+
+这两家是账号密码登录，但用户没有账号时面板里没有任何指引。
+
+- `xlh-product.js` / `toter-product.js` 各加 `signupUrl`（实测首页确有该链接）：
+  - 小力孩 `https://www.ygxnhzy.cn/register`
+  - 肖恩 `https://go.toter.me/register`
+- `index.js` 的 `methodsOfChannel` 在 password 登录方式里带出 `signupUrl`；
+- 前端 `addRender` 的密码表单下面加一行「还没有账号？去 XX 官网注册 ›」，
+  走 `__openUrl`（iframe 里靠父页面开外部浏览器）。
+  ⚠️ 只接受 `http(s)://` 开头的地址，防后端数据注入 `javascript:`（已测）。
+
+**注意**：访问的是这两家自己的官网，与本插件无关；注册完成后拿账号密码回来填表单。
+演示数据（未接接口）没有 `signupUrl`，不显示该入口，行为不变。
+
+实测三例：带注册链接→显示、不带→不显示、`javascript:`→被过滤，全 PASS。
+回归全绿。
+
 ## 1.7.5 — 2026-11-26
 
 ### 修「关掉的渠道仍会被链路调用」（用户确认要修）
