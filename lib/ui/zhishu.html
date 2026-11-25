@@ -5290,9 +5290,16 @@ window.signNow = function(el){
 window.GW = {
   on:false, lan:false, host:'0.0.0.0', port:8326,
   key:'', address:'', running:false, loaded:false,
+  /* 两套接入地址（2026-11-25）：本机永远走回环，局域网走本机网卡 IP。
+     后端读不到网卡地址时 lanBaseUrl 为 null，界面给示例而不是编数字。 */
+  localBaseUrl:'', lanBaseUrl:null, lanAddress:null,
   keyShow:false, store:'—', dk:[]
 };
 function gwHost(){ return window.GW.host+':'+window.GW.port; }
+/** 本机接入地址：优先用后端给的，没有就按端口拼回环。 */
+function gwLocalUrl(){ return window.GW.localBaseUrl || ('http://127.0.0.1:'+window.GW.port+'/v1'); }
+/** 局域网接入地址：后端给不出时回 null（界面显示示例）。 */
+function gwLanUrl(){ return window.GW.lanBaseUrl || null; }
 window.openGwSheet = function(skipLoad){
   closeSheets();
   /* 每次打开都拉一次真实设备 Key 列表（不靠启动时那一次的快照：
@@ -5302,6 +5309,7 @@ window.openGwSheet = function(skipLoad){
       var arr=(d&&d.devices)||[];
       window.GW.dk = arr.map(function(x){
         return { id:x.id, name:x.name||x.id, tok:x.key, ip:x.ip||'', on:x.on!==false,
+                 scope:(x.scope==='local'?'local':'lan'),
                  conn:!!x.conn, calls:x.calls||0 };
       });
       if((document.getElementById('gwSheet')||{}).classList){
@@ -5311,31 +5319,79 @@ window.openGwSheet = function(skipLoad){
   }
   var b=document.getElementById('gwBody');
   var h='';
-  h+='<div class="gwrow"><div class="gt"><b>启用本机网关</b><small>在 '+window.GW.host+' 监听，供客户端调用</small></div>'
+  /* 两套地址：本机永远回环；局域网用本机网卡 IP。读不到就显示示例（不编数字）。 */
+  var localUrl=gwLocalUrl();
+  var lanUrl=gwLanUrl();
+  var lanExample='http://192.168.x.x:'+window.GW.port+'/v1';
+  var esc=function(x){ return String(x).replace(/[&<>]/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[m];}); };
+
+  h+='<div class="gwrow"><div class="gt"><b>启用本机网关</b><small>关掉只停「调用模型」这一面，本页永远进得来</small></div>'
     +'<label class="sw"><input type="checkbox" id="gwOn"'+(window.GW.on?' checked':'')+' onchange="window.saveGw()"><i></i></label></div>';
-  h+='<div class="gwrow"><div class="gt"><b>允许局域网访问</b><small>打开后同一局域网内的设备可凭 API Key / 设备 Key 访问</small></div>'
+  h+='<div class="gwrow"><div class="gt"><b>允许局域网访问</b><small>打开后同一局域网内的设备可凭「局域网 Key」访问</small></div>'
     +'<label class="sw"><input type="checkbox" id="gwLan"'+(window.GW.lan?' checked':'')+' onchange="window.saveGw()"><i></i></label></div>';
-  h+='<div class="gwnote">已监听全部网卡（'+window.GW.host+'）：同一局域网内的设备都能连到网关，隔离只靠 Key——不要把它配置进任何浏览器端工具或扩展。</div>';
-  h+='<div class="gwkv"><span class="k">API 地址</span><span class="v">http://'+gwHost()+'/v1</span>'
-    +'<span class="cbtn" onclick="window.copyText(\'http://'+gwHost()+'/v1\',\'API 地址\')">复制</span></div>';
+  h+='<div class="gwnote">关掉「启用本机网关」后，<b>插件控制页仍然可用</b>（只是模型调用被拒成 503）—— '
+    +'不会再出现「关了网关就进不来、只能改文件恢复」的情况。</div>';
+  /* 依赖关系必须写出来：局域网访问是「本机网关」之上的附加项，不是并行的第二个网关。
+     用户 2026-11-25 问「不是要本机开了、局域网开了才有用吗」—— 正是这里没写清。 */
+  h+='<div class="gwnote" style="border-color:rgba(251,191,36,.35);color:#fbbf24">'
+    +'<b>依赖关系：</b>「允许局域网访问」只是把本机网关<b>多绑一张网卡</b>，'
+    +'它不能单独工作。本机网关关着时，局域网地址一样连不上（返回 503）。'
+    +'所以要用局域网 = <b>两个开关都打开</b>。</div>';
+
+  h+='<div class="sec-t">本机接入</div>'
+    +'<div class="sec-d">给<b>这台手机上的其它软件</b>用。地址固定走回环，局域网里的设备连不到它。</div>'
+    +'<div class="gwkv"><span class="k">本机地址</span><span class="v">'+esc(localUrl)+'</span>'
+    +'<span class="cbtn" onclick="window.copyText(\''+esc(localUrl)+'\',\'本机地址\')">复制</span></div>';
+
+  h+='<div class="sec-t">局域网接入</div>'
+    +'<div class="sec-d">给<b>同一个 Wi-Fi 下的其它设备</b>（另一台手机、电脑）用。前提：'
+    +'<b>本机网关 + 允许局域网访问</b> 两个开关都打开。</div>';
+  if(!window.GW.on){
+    /* 本机网关关着 ⇒ 推理面整体不可用，局域网地址给了也是死链，不能装作可用。 */
+    h+='<div class="gwkv"><span class="k">局域网地址</span>'
+      +'<span class="v" style="color:#f87171">不可用（先打开「启用本机网关」）</span></div>'
+      +'<div class="gwnote">本机网关关闭时，所有接入地址都返回 503 —— 局域网地址也不例外。'
+      +(lanUrl?('打开两个开关后会是 <b>'+esc(lanUrl)+'</b>'):'')+'</div>';
+  }else if(window.GW.lan){
+    if(lanUrl){
+      h+='<div class="gwkv"><span class="k">局域网地址</span><span class="v">'+esc(lanUrl)+'</span>'
+        +'<span class="cbtn" onclick="window.copyText(\''+esc(lanUrl)+'\',\'局域网地址\')">复制</span></div>';
+    }else{
+      h+='<div class="gwkv"><span class="k">局域网地址</span><span class="v" style="color:var(--txt-3)">读不到本机局域网 IP</span></div>'
+        +'<div class="gwnote">这台机器现在没有可用的局域网 IPv4（可能没连 Wi-Fi，或地址是 169.254 的自分配地址）。'
+        +'示例格式：<b>'+esc(lanExample)+'</b> —— 把 <b>192.168.x.x</b> 换成手机在「设置 → WLAN」里看到的 IP。</div>';
+    }
+  }else{
+    h+='<div class="gwkv"><span class="k">局域网地址</span><span class="v" style="color:var(--txt-3)">未开启（打开后才有）</span></div>'
+      +'<div class="gwnote">打开后这里会显示真实地址'+(lanUrl?('（预计 <b>'+esc(lanUrl)+'</b>）'):('，格式如 <b>'+esc(lanExample)+'</b>'))+'。</div>';
+  }
+  h+='<div class="gwnote"><b>建议给这台手机设静态 IP</b>：路由器的 DHCP 会定期换地址，'
+    +'换了之后另一台设备上填的局域网地址就失效（表现为「突然连不上」，很难往这边想）。'
+    +'在路由器里给这台手机的 MAC 绑定一个固定 IP，或者系统 WLAN 设置里选「静态」。</div>';
+
   h+='<div class="gwkv"><span class="k">协议</span><span class="v">OpenAI Chat Completions / Responses API</span></div>';
-  h+='<div class="gwkv"><span class="k">API KEY</span><span class="v">'+(window.GW.keyShow?window.GW.key:'••••••••••••••••••••••••')+'</span>'
-    +'<span class="cbtn" onclick="window.copyText(\''+window.GW.key+'\',\'密钥\')">复制密钥</span>'
+  h+='<div class="gwkv"><span class="k">主密钥</span><span class="v">'+(window.GW.keyShow?window.GW.key:'••••••••••••••••••••••••')+'</span>'
+    +'<span class="cbtn" onclick="window.copyText(\''+window.GW.key+'\',\'密钥\')">复制</span>'
     +'<span class="cbtn" onclick="window.toggleKey()">'+(window.GW.keyShow?'隐藏':'显示明文')+'</span></div>';
   h+='<div class="gwkv"><span class="k">密钥文件</span><span class="v">'+window.GW.store+'</span></div>';
+  h+='<div class="gwnote">主密钥同时能进本机与局域网，<b>不要填进浏览器插件或网页工具</b>。给具体设备用下面的独立 Key。</div>';
 
   h+='<div class="sec-t">设备 Key</div>'
-    +'<div class="sec-d">给每台外部设备（手机、电脑、局域网里的其它客户端）配一把独立 Key。用它访问网关时按设备记账；停用或删除即吊销，不影响主 API KEY。</div>';
+    +'<div class="sec-d">两种作用域：<b>本机</b>只在 127.0.0.1 上有效（放进本机软件的配置里最安全，泄露了也进不了局域网）；'
+    +'<b>局域网</b>本机与局域网都可用（给另一台手机/电脑）。停用或删除即吊销。</div>';
   window.GW.dk.forEach(function(d,i){
-    h+='<div class="dk"><div class="dk-t"><b>'+d.name+' · '+(d.conn?'在线':'未连接')+(d.on===false?'（已停用）':'')+'</b>'
-      +'<span>'+(d.ip?d.ip+' · ':'')+d.tok+'</span></div>'
+    var isLocal=d.scope==='local';
+    h+='<div class="dk"><div class="dk-t"><b>'+esc(d.name)+' · '+(d.conn?'在线':'未连接')+(d.on===false?'（已停用）':'')+'</b>'
+      +'<span>'+(isLocal?'本机':'局域网')+(d.ip?(' · '+esc(d.ip)):'')+'</span></div>'
       +'<span class="cbtn" onclick="window.copyText(\''+d.tok+'\',\'设备 Key\')">复制</span>'
       +'<label class="sw"><input type="checkbox"'+(d.on?' checked':'')+' onchange="window.toggleDk('+i+',this.checked)"><i></i></label>'
       +'<span class="cbtn" onclick="window.delDk('+i+')">删</span></div>';
   });
-  h+='<div style="display:flex;gap:8px;margin-top:10px">'
-    +'<input id="dkName" placeholder="设备名（如 副机 / 客厅平板）" style="flex:1;min-width:0;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;color:var(--txt);font-size:12px;padding:9px 10px">'
-    +'<span class="cbtn" style="padding:9px 12px" onclick="window.addDk()">添加设备 Key</span></div>';
+  h+='<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">'
+    +'<input id="dkName" placeholder="名称（如 副机 / 本机的另一个客户端）" style="flex:1;min-width:120px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;color:var(--txt);font-size:12px;padding:9px 10px">'
+    +'<select id="dkScope" style="background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;color:var(--txt);font-size:12px;padding:9px 8px">'
+    +'<option value="lan">局域网</option><option value="local">本机</option></select>'
+    +'<span class="cbtn" style="padding:9px 12px" onclick="window.addDk()">添加</span></div>';
   b.innerHTML=h;
   openSheet('gwSheet');
 };
@@ -5413,9 +5469,11 @@ window.delDk = function(i){
 };
 window.addDk = function(){
   var inp=document.getElementById('dkName');
-  var name=(inp&&inp.value.trim())||('新设备 '+(window.GW.dk.length+1));
+  var sel=document.getElementById('dkScope');
+  var scope=(sel&&sel.value==='local')?'local':'lan';
+  var name=(inp&&inp.value.trim())||(scope==='local'?'本机软件':'新设备 '+(window.GW.dk.length+1));
   if(!(window.API_LIVE && window.API_LIVE())){ toast('未接接口，加不了'); return; }
-  window.dshCall('/devices',{method:'POST',body:{name:name}})
+  window.dshCall('/devices',{method:'POST',body:{name:name, scope:scope}})
     .then(function(d){
       if(d && d.ok===false) throw {msg:d.msg||d.code};
       toast('已生成设备 Key：'+name);
@@ -7297,6 +7355,9 @@ document.addEventListener('DOMContentLoaded', function(){
          * `[object Object]` —— 用户报障「点了显示明文，出来的不是密钥」（2026-11-21）。
          * 这里一律**拆成标量**再存：字符串/数字进界面，元信息单独放字段。
          */
+        if(typeof d.localBaseUrl==='string' && d.localBaseUrl!=='') window.GW.localBaseUrl=d.localBaseUrl;
+        window.GW.lanBaseUrl = typeof d.lanBaseUrl==='string' && d.lanBaseUrl!=='' ? d.lanBaseUrl : null;
+        window.GW.lanAddress = typeof d.lanAddress==='string' && d.lanAddress!=='' ? d.lanAddress : null;
         if(d.address && typeof d.address==='object'){
           if(typeof d.address.host==='string' && d.address.host!=='') window.GW.host=d.address.host;
           var port=Number(d.address.port);
