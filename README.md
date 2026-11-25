@@ -8,7 +8,7 @@
 
 | 目录 | 状态 | 说明 |
 |---|---|---|
-| **`dsh-aggregation-free-jy/`** | ✅ 当前版本 **1.6.7** | 主推插件：31 家渠道聚合、多账号池、自动签到、用量账本、网关秒开面板 |
+| **`dsh-aggregation-free-jy/`** | ✅ 当前版本 **1.6.8** | 主推插件：31 家渠道聚合、多账号池、自动签到、用量账本、网关秒开面板 |
 | `dsh-our-free-model/` | 📦 历史存档 | 基于 `@ebony-vinyl/dsh-our-free-model` 2.7.4 的改造版 |
 | `dsh-our-free-model-balance-zxp/` | 📦 历史存档 | 早期余额徽标插件 |
 

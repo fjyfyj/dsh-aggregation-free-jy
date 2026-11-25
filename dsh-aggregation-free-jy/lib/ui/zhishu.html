@@ -4344,11 +4344,45 @@ if(CHANNELS.length){
    ============================================================ */
 (function(){
   var ROUTES=[];   /* 只来自 GET /routes */
-  var pick={c:0,s:0};
+  /**
+   * 当前正在编辑的步骤。
+   *
+   * ⚠️ 只存索引是不够的（2026-11-25 用户报障「点魔搭/小力孩那一步，选择器闪一下就没」）：
+   * 索引会被**异步回调**打烂 —— `addStep` 的 `probeRoute` 回来、`__routesSave`
+   * 保存完都会 `render()` / `__feedRoutes()` 重画整张链路表，而重画期间
+   * `ROUTES` 可能已被 `__feedRoutes` 整个替换（长度/顺序都变），此时
+   * `ROUTES[pick.c]` 可能是 undefined ⇒ 点击 chip 时抛
+   * `Cannot read properties of undefined` ⇒ 整段脚本中断 ⇒ 选择器随之中断消失。
+   * 故同时记 `rid`（链路 id）与 `rm`（模型 id），重画后按 id 重新定位。
+   */
+  var pick={c:0,s:0,rid:'',rm:'',ch:''};
 
   function chOf(id){ for(var i=0;i<CHANNELS.length;i++) if(CHANNELS[i].id===id) return CHANNELS[i]; return null; }
 
+  /** 选择器是否正开着（`#modelSheet` 有 `show`）。 */
+  function pickerOpen(){
+    var el=document.getElementById('modelSheet');
+    return !!(el && el.classList && el.classList.contains('show'));
+  }
+  /**
+   * 选择器开着时被推迟的重画请求。
+   *
+   * 重画链路表会把 `#routeBody` 的 DOM 整个换掉，而选择器是**盖在它上面**的另一层 ——
+   * 手机上这一下重建量很大（144 个 chip + 14 步链路），表现就是「闪一下然后没了」。
+   * 故这里只置一个标记，等选择器关上再补画（`__flushPendingRender`）。
+   */
+  var pendingRender=false;
+
   function render(){
+    /**
+     * ⚠️ **选择器开着就不重画**（2026-11-25）。这是「闪一下」的第二道来源：
+     * `addStep` 加的步骤会立刻 `probeRoute`，回调里 `__rerenderRoutes()`；
+     * `__routesSave` 完成后 `refreshRoutesPicker()` → `__feedRoutes()` → `render()`。
+     * 两个回调都不看时序，只要选择器已打开，它们照样把底下的链路抽屉重画一遍。
+     * 数据不丢：只标记 `pendingRender`，关掉选择器时补画。
+     */
+    if(pickerOpen()){ pendingRender=true; return; }
+    pendingRender=false;
     var body=document.getElementById('routeBody');
     var h='';
     ROUTES.forEach(function(r,ci){
@@ -4784,15 +4818,30 @@ if(CHANNELS.length){
    */
   window.pickModel=function(ci,si){
     closeSheets();
-    pick={c:ci,s:si};
-    var cur=ROUTES[ci].steps[si];
+    var __r0=ROUTES[ci];
+    if(!__r0 || !__r0.steps || !__r0.steps[si]){ toast('这一步不见了，刷新一下再试'); return; }
+    var __st0=__r0.steps[si];
+    pick={c:ci, s:si, rid:(__r0.id||''), rm:(__st0.m||''), ch:(__st0.ch||'')};
+    var cur=__st0;
     document.getElementById('mpTitle').textContent='第 '+(si+1)+' 步 · 换成哪个';
     document.getElementById('mpSub').textContent=ROUTES[ci].name+' · 当前 '+cur.m;
     var h='';
     CHANNELS.forEach(function(c){
-      if(c.frozen) return;                      /* 冻结渠道的模型不出现在链路选择里 */
+      /**
+       * ⚠️ **当前这一步所属的渠道永不被过滤**（2026-11-25 用户报障「选了小力孩，
+       * 渠道从 16 个变成 15 个」）。
+       *
+       * 原判据只有两条：`frozen` 与「可选模型数为 0 就整组不画」。而小力孩只有
+       * **1 个模型**，一旦它被后台刷新成 `off`（或 `models` 暂时为空），
+       * 整组就从选择器里消失 —— 用户看到的是「渠道少了一个」，且再也选不回来。
+       * 对**当前步骤**的渠道，永远把它的现有模型画出来（空则画占位），
+       * 这样起码能看见、能点、能改回别的。
+       */
+      var isCurrent=(c.id===pick.ch);
+      if(c.frozen && !isCurrent) return;        /* 冻结渠道的模型不出现在链路选择里 */
       var offs=c.off||[];
       var mods=(c.models||[]).filter(function(m){return offs.indexOf(m)<0;});
+      if(!mods.length && isCurrent && cur && cur.m) mods=[cur.m];
       if(!mods.length) return;
       h+='<div class="mp-grp"><div class="gh"><span class="ava" style="background:'+c.g+'">'+c.letter+'</span>'+c.name+'</div><div class="mp-list">';
       mods.forEach(function(m){
@@ -4804,16 +4853,46 @@ if(CHANNELS.length){
     });
     var body=document.getElementById('mpBody');
     body.innerHTML=h;
+    /**
+     * 按 `rid` 重新定位链路（索引可能已被 `__feedRoutes` 替换过的数组带偏）。
+     *
+     * 找不到链路时退回索引，再不行就如实报错 —— 绝不写成
+     * `ROUTES[pick.c].steps[pick.s]=…`（那是上一版的崩溃点）。
+     */
+    function targetRoute(){
+      if(pick.rid){
+        for(var k=0;k<ROUTES.length;k++) if(ROUTES[k] && ROUTES[k].id===pick.rid) return {route:ROUTES[k], index:k};
+      }
+      var r=ROUTES[pick.c];
+      return (r && r.steps) ? {route:r, index:pick.c} : null;
+    }
+    /**
+     * 该链路里「当前这一步」的索引：优先用记下的模型 id 匹配，
+     * 匹配不到才用原始 `si`（步骤被上移/下移过时这一步才有意义）。
+     */
+    function targetStep(route){
+      if(pick.rm){
+        for(var k=0;k<route.steps.length;k++) if(route.steps[k] && route.steps[k].m===pick.rm) return k;
+      }
+      return pick.s;
+    }
     body.querySelectorAll('.mp-chip').forEach(function(el){
       el.onclick=function(){
-        ROUTES[pick.c].steps[pick.s]={ch:el.getAttribute('data-ch'),m:el.getAttribute('data-m')};
+        /* ⚠️ 先把 data-* 读出来再动状态：`el` 可能在重画后已经脱离文档，
+           但属性值仍然有效；反过来（先改 ROUTES 再读 el）就可能读到空。 */
+        var ch=el.getAttribute('data-ch'), m=el.getAttribute('data-m');
+        var hit=targetRoute();
+        if(!hit){ window.closeModelPicker(); toast('链路不见了，刷新一下再试'); return; }
+        var si2=targetStep(hit.route);
+        if(!hit.route.steps[si2]){ window.closeModelPicker(); toast('这一步不见了，刷新一下再试'); return; }
+        hit.route.steps[si2]={ch:ch, m:m};
         render();
-        window.__routesSave(pick.c);
+        window.__routesSave(hit.index);
         window.closeModelPicker(true);  /* 只收选择器，回到链路面板 */
-        toast('第 '+(pick.s+1)+' 步已换成 '+el.getAttribute('data-m'));
+        toast('第 '+(si2+1)+' 步已换成 '+m);
         /* 换完立刻探一次能力（同「加一步」：不重启也要看得到） */
         if(window.probeRoute){
-          var st={ch:el.getAttribute('data-ch'), m:el.getAttribute('data-m')};
+          var st={ch:ch, m:m};
           delete window.CAP[st.ch+'/'+st.m];
           window.probeRoute([st], function(){
             if(document.getElementById('routeSheet')?.classList.contains('show') && window.__rerenderRoutes) window.__rerenderRoutes();
@@ -4824,6 +4903,18 @@ if(CHANNELS.length){
     document.getElementById('mask').classList.add('show');
     document.getElementById('modelSheet').classList.add('show');
     window.__sheetLock(true);
+  };
+
+  /**
+   * 补画被推迟的那次链路重画（选择器关掉后调用）。
+   *
+   * ⚠️ 必须是「先关完再画」：`closeModelPicker` 里先摘 `show` 再调这里，
+   * 所以本函数执行时 `pickerOpen()` 已经为 false，`render()` 的守卫不会又把它推迟一次。
+   */
+  window.__flushPendingRender=function(){
+    if(!pendingRender) return;
+    pendingRender=false;
+    render();
   };
 
   render();
@@ -6463,6 +6554,8 @@ function chmRender(){
 window.closeModelPicker=function(back){
   var ms=document.getElementById('modelSheet');
   if(ms) ms.classList.remove('show');
+  /* 选择器开着期间被推迟的链路重画，在这里补上（见 route render 的 pendingRender）。 */
+  if(window.__flushPendingRender) window.__flushPendingRender();
   if(back===true && document.getElementById('routeSheet')){
     document.getElementById('mask').classList.add('show');
     document.getElementById('routeSheet').classList.add('show');
