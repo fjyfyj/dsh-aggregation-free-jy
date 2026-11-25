@@ -1716,6 +1716,7 @@ window.logRender = function(){
 };
 function openSheet(id,name){
   /* 一次只留一个抽屉：从设置/渠道卡跳过去时，别把上一个压在下面 */
+  window.__sheetOpenedAt = Date.now();
   document.querySelectorAll('.sheet').forEach(function(x){ if(x.id!==id) x.classList.remove('show'); });
   document.getElementById('mask').classList.add('show');
   document.getElementById(id).classList.add('show');
@@ -4900,6 +4901,7 @@ if(CHANNELS.length){
         }
       };
     });
+    window.__sheetOpenedAt = Date.now();
     document.getElementById('mask').classList.add('show');
     document.getElementById('modelSheet').classList.add('show');
     window.__sheetLock(true);
@@ -6570,7 +6572,21 @@ window.closeModelPicker=function(back){
     closeSheets();
   }
 };
+/**
+ * 遮罩点击：关闭抽屉。
+ *
+ * ⚠️⚠️ **刚打开 400ms 内一律忽略**（真实缺陷，2026-11-25 定位）。
+ *
+ * 手机上「点一下」会派发 touchstart→touchend→click，而遮罩是在 touchend 之后
+ * 才被加 `show` 的 ⇒ 那一发**尾随 click** 正好落在刚出现的遮罩上 ⇒
+ * `maskTap()` 立刻 `closeSheets()` ⇒ 用户看到「格子闪一下就没了」。
+ * 这正是「点得够快能选上」的原因：手指停得比 click 派发快就赶在关闭前点到 chip。
+ *
+ * 与模型数无关，也与版本无关 —— 所以 1.4.2 上步骤多到 20+ 时同样会犯：
+ * 步骤一多，抽屉高度变化，手指落点更容易压到遮罩上。
+ */
 window.maskTap=function(){
+  if(Date.now() - (window.__sheetOpenedAt || 0) < 400) return;
   var ms=document.getElementById('modelSheet');
   if(ms && ms.classList.contains('show')){
     var below=[].slice.call(document.querySelectorAll('.sheet.show')).filter(function(x){return x.id!=='modelSheet';});
