@@ -1,5 +1,49 @@
 # 变更记录
 
+## 1.6.9 — 2026-11-25
+
+### 1. 紧急修：1.6.5 的 TDZ 让 `/dsh/channels` 整表空洞（用户：所有渠道都看不到了）
+
+真因是**变量声明顺序**，不是逻辑：
+
+```js
+const counts = frozenCh ? … : countAccountStates(…)   // 1.6.5 写的：先用
+…
+const frozenCh = channelOptsStore.isFrozen(d.id);      // 声明在后
+```
+
+`frozenCh` 在 `counts` 之后才 `const` 声明 ⇒ **TDZ ReferenceError** ⇒ 被每个渠道
+自己的 `try/catch` 吞掉（那段 catch 的初衷是「一个渠道坏了不拖垮整表」）⇒
+`out[di]` 恒为 `undefined` ⇒ `/dsh/channels` 回来一整排空洞 ⇒ 前端
+`applyChannels` 拿到带洞的数组 ⇒ 界面「渠道未接入 / 所有渠道都看不到」。
+
+**代价**：这类错误不会被任何一个渠道报出来，只能靠静态检查发现。
+已把 `frozenCh` 提到 `counts` 之前，并加了一个「声明早于使用」的静态检查
+（按 `async channels(options)` 的函数体逐个 const/let 比对行列号）。
+
+### 2. 修「链路选模型，格子闪一下就没」——真因找到了
+
+用户线索决定性地排除了我之前两个猜测：**点得足够快就能选上并留住**。
+
+真因是**手机上那发尾随 click**：
+
+```
+touchstart → touchend → [遮罩 show] → click 落在刚出现的遮罩上 → maskTap() → closeSheets()
+```
+
+遮罩是在 `touchend` 之后才被加上 `show` 的，而浏览器随后派发的 `click`
+正好命中它 ⇒ 面板立刻被自己关掉。手指停得比 click 快，就能赶在关闭前点到 chip
+—— 完全对上「闪一下、点得快能留住」。
+
+**与模型数无关的旁证**：用户在 1.4.2 上把链路加到 20 多个模型也会犯 ——
+步骤一多，抽屉高度变化，手指落点更容易压到遮罩上。
+
+**改**：`openSheet` / `pickModel` 打开面板时记 `window.__sheetOpenedAt`，
+`maskTap()` 在 400ms 内一律忽略。
+
+（1.6.8 的三条改动保留，它们不是这条 bug 的病因，但确实修掉了「异步回调重建
+链路抽屉」「索引失效导致 chip 点击抛错」两个真实隐患。）
+
 ## 1.6.8 — 2026-11-25
 
 ### 修「链路选模型，弹层闪一下就没」（按用户实测线索定位，第 3 版）
