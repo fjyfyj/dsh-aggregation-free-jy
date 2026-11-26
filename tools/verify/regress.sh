@@ -48,6 +48,9 @@ for t in capability-probe.mjs capability-probe-concurrency.mjs probe-progress.mj
 done
 eout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/probe-ndjson-e2e.mjs 2>&1 | tail -1)
 case "$eout" in PASS*) say "probe-ndjson-e2e.mjs（真实网关）" "✓";; *) say "probe-ndjson-e2e.mjs（真实网关）" "✗ $eout"; fail=1;; esac
+# 聚合派发：要解析 @deepseek-ai/dsh-llm（LlmError），同样在隔离根下跑。
+aout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/aggregate-dispatch.mjs 2>&1 | tail -1)
+case "$aout" in PASS*) say "aggregate-dispatch.mjs（聚合派发）" "✓";; *) say "aggregate-dispatch.mjs（聚合派发）" "✗ $aout"; fail=1;; esac
 alog=$(cd /tmp && timeout 120 node "$JY/tools/verify/apply-probe.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | grep '指纹' | sed 's/.*指纹: //')
 base=$(grep '指纹' "$JY/tools/verify/baseline/apply-log.v1.5.0.txt" 2>/dev/null | sed 's/.*指纹: //' || echo ebcdce2d4d43acec)
 [ -z "$base" ] && base=ebcdce2d4d43acec

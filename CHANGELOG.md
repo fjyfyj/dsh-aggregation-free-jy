@@ -1,5 +1,33 @@
 # 变更记录
 
+## 1.7.11 — 2026-11-26
+
+### 修复：聚合渠道每次请求都报 `Cannot read properties of undefined (reading 'options')`
+
+**症状**：用聚合渠道（链路）发消息，必然失败，错误恒为
+`Cannot read properties of undefined (reading 'options')`（HTTP 502，约 8–14 秒）。
+
+**根因**：`lib/aggregate-adapter.js` 的 `dispatch()` 里，适配器实例存进了 `const self = this`，
+但它返回的是**普通** `async function*`（不是箭头函数）⇒ 函数体内的 `this` **不是适配器**。
+其中三处仍写成 `this`：
+
+| 位置 | 原代码 | 后果 |
+|---|---|---|
+| 生成器第 2 行 | `this.options.now?.()` | 在 `try` **之前** ⇒ 直接抛，候选循环的 catch 抓不到 |
+| 失败记忆写入 | `this.failureMemory = noteFailure(...)` | 写到 `undefined` 上 |
+| 失败记忆读取 | `this.failureMemory` | 读到 `undefined` |
+
+第一处在 `try` 之前，所以**七条候选一条都没发出去**；日志里也看不到任何「候选失败」。
+
+**修复**：三处一律改用 `self`。
+
+**判定过程（可复核）**：单渠道直打全部成功（qodercn 919ms、trae 1142ms、raccoon 1337ms），
+只有走聚合必挂；不带思考档位 / `low` / `high` / `none` 四种结果完全相同（排除「档位调太高」）；
+链路落盘 `combos.json` 正常；临时钩子证明 `prepareCall` 能正常返回、候选循环的 catch 从未触发。
+
+**回归**：新增 `tools/verify/aggregate-dispatch.mjs`，直接驱动真实 `AggregateAdapter.dispatch`。
+修复前**精确复现**同一句 TypeError，修复后通过。已接入 `tools/verify/regress.sh`。
+
 ## 1.7.10 — 2026-11-26
 
 ### 真测改并发 + 加进度条 + 失败给原因（用户报障「第二次就用不了、太慢、点了不知道在测」）
