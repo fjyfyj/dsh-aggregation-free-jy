@@ -2864,7 +2864,7 @@ window.mmParams = function(model){
       +'<div style="display:flex;gap:8px;margin-top:11px">'
       +'<div id="mpDetect" style="flex:1;text-align:center;padding:8px 0;border-radius:9px;font-size:12px;'
         +'background:rgba(34,211,238,.16);border:1px solid rgba(34,211,238,.34);color:#9be8f6;cursor:pointer">'
-        +'自动检测并填入</div>'
+        +'真测能力并预览</div>'
       +'<div id="mpReset" style="flex:1;text-align:center;padding:8px 0;border-radius:9px;font-size:12px;'
         +'background:rgba(255,120,120,.14);border:1px solid rgba(255,140,140,.34);color:#ffa8a8;cursor:pointer">'
         +'重置为默认</div></div>'
@@ -2899,27 +2899,28 @@ window.mmParams = function(model){
     document.body.appendChild(box);
     box.addEventListener('click',function(e){ if(e.target===box) box.style.display='none'; });
     card.querySelector('#mpCancel').addEventListener('click',function(){ box.style.display='none'; });
-    /* 自动检测：探目录真值 → 填进输入框（不直接保存，让用户看得到再点保存） */
+    /* 真测：红图答色 + high 档真实思考。只预览；确认后才写入覆盖。 */
     card.querySelector('#mpDetect').addEventListener('click',function(){
       var kv=String(window.__mpKey||''); var i=kv.indexOf('/');
       var provider=kv.slice(0,i), mdl=kv.slice(i+1);
       if(!(window.API_LIVE&&window.API_LIVE())){ toast('未接接口，检测不了'); return; }
-      toast('正在检测 '+mdl+' …');
-      window.dshCall('/models/probe',{method:'POST',body:{items:[{provider:provider,model:mdl}]}})
+      if(this.dataset.busy==='1'){ toast('真测正在运行'); return; }
+      var btn=this; btn.dataset.busy='1'; btn.textContent='真测中…';
+      toast('正在真测 '+mdl+'（最多 2 次真实请求）…');
+      window.dshCall('/models/probe-capabilities',{method:'POST',body:{items:[{provider:provider,model:mdl}],force:true},timeout:150000})
         .then(function(d){
-          var r=((d&&d.items)||[])[0]; if(!r) throw {msg:'没拿到结果'};
-          var base=r.defaults||r;
-          if(base.contextWindow) document.getElementById('mpCtx').value=base.contextWindow;
-          document.getElementById('mpImg').checked=base.image===true;
-          document.getElementById('mpThk').checked=(base.efforts&&base.efforts.length)>0;
-          document.getElementById('mpTxt').checked=true;
-          document.getElementById('mpDefault').textContent='目录值：'
-            +(base.contextWindow?('上下文 '+base.contextWindow):'上下文 未声明')
-            +' · '+(base.image?'支持识图':'不支持识图')
-            +' · '+((base.efforts&&base.efforts.length)?('思考 '+base.efforts.length+' 档'):'不支持深度思考');
-          toast('已填入目录值，确认后点保存');
+          var r=((d&&d.items)||[])[0]; if(!r) throw {msg:(d&&d.msg)||'没拿到结果'};
+          var im=r.image||{}, th=r.reasoning||{};
+          function stateText(name,s){return name+' '+(s.status===true?'支持':s.status==='rejected'?'该档被上游拒绝':s.status===false?'未通过':'未确认');}
+          document.getElementById('mpDefault').textContent='真测：'+stateText('识图',im)+' · '+stateText('可调思考',th)
+            +'；'+(im.detail||'')+(th.detail?'；'+th.detail:'');
+          /* 只有实测确认才勾选。false/null 不自动写死，保留用户原值，避免误盖能力。 */
+          if(im.status===true){var ie=document.getElementById('mpImg');ie.checked=true;ie.dataset.dirty='1';}
+          if(th.status===true){var te=document.getElementById('mpThk');te.checked=true;te.dataset.dirty='1';}
+          toast('真测完成；确认识图/思考已预览，点保存才生效');
         })
-        .catch(function(e){ toast('检测失败：'+((e&&(e.msg||e.code))||'接口没响应')); });
+        .catch(function(e){ toast('检测失败：'+((e&&(e.msg||e.code))||'接口没响应')); })
+        .finally(function(){btn.dataset.busy='0';btn.textContent='真测能力并预览';});
     });
     /* 重置：清掉这条模型的全部覆盖 */
     card.querySelector('#mpReset').addEventListener('click',function(){
@@ -2990,8 +2991,8 @@ window.mmParams = function(model){
   if(typeof cur.image==='boolean') dv.push(cur.image?'识图 开':'识图 关');
   if(typeof cur.reasoning==='boolean') dv.push(cur.reasoning?'思考 开':'思考 关');
   document.getElementById('mpDefault').textContent = dv.length
-    ? ('已覆盖：'+dv.join(' · ')+'（点「自动检测」看目录值）')
-    : '当前用目录/默认值；点「自动检测」可读出目录声明的能力';
+    ? ('已覆盖：'+dv.join(' · ')+'（可点「真测能力」核对）')
+    : '当前用目录/默认值；点「真测能力」发真实请求核对';
   box.style.display='flex';
 };
 window.toggleModel=function(m){
@@ -4455,12 +4456,13 @@ if(CHANNELS.length){
         var capKey=st.ch+'/'+st.m;
         var cap=window.CAP && window.CAP[capKey];
         var capReal=window.CAP_REAL && window.CAP_REAL[capKey];
+        var capTested=window.CAP_TESTED && window.CAP_TESTED[capKey];
         h+='<div class="rt-step" onclick="window.pickModel('+ci+','+si+')">'
           +'<span class="rt-no">'+(si+1)+'</span>'
           +'<span class="rt-ava" style="background:'+(c?c.g:'#666')+'">'+(c?c.letter:'?')+'</span>'
           +'<span class="rts"><b>'+(c?c.name:'未知渠道')+'</b><small>'
             +((c&&c.modelNames&&c.modelNames[st.m]) || st.m)+'</small>'
-            +'<span class="rt-cap">'+capChips(cap,capReal)+'</span>'
+            +'<span class="rt-cap">'+capChips(cap,capReal,capTested)+'</span>'
             +(capReal&&capReal.ok===false&&capReal.error
               ? '<span class="rt-err">'+String(capReal.error).replace(/[<>&]/g,function(m){return {'<':'&lt;','>':'&gt;','&':'&amp;'}[m];}).slice(0,120)+'</span>'
               : '')
@@ -4492,6 +4494,8 @@ if(CHANNELS.length){
           +'<span class="material-icons">fact_check</span>重测能力</span>'
         +'<span class="rt-act warn" onclick="window.probeRealNow('+ci+')">'
           +'<span class="material-icons">science</span>真测连通</span>'
+        +'<span class="rt-act warn" onclick="window.probeCapabilitiesNow('+ci+')">'
+          +'<span class="material-icons">visibility</span>真测能力</span>'
         +'</div>';
       h+='</div></div>';
     });
@@ -4591,7 +4595,36 @@ if(CHANNELS.length){
      能力是目录级事实，缓存留在后端适配器里，这里只是避免同一展开反复请求。 */
   window.CAP = {};
   window.CAP_BUSY = {};
-  window.CAP_REAL = {};   /* 真测结果（发过真实请求）：{ok, ms, error} */
+  window.CAP_REAL = {};   /* 真测连通结果：{ok, ms, error} */
+  window.CAP_TESTED = {}; /* 真测能力：红图识别 + high 档真实思考 */
+  window.CAP_TEST_BUSY = false;
+  window.probeCapabilitiesNow=function(ci){
+    var r=ROUTES[ci]; if(!r||!r.steps.length){ toast('这条链路还没有模型'); return; }
+    if(!(window.API_LIVE&&window.API_LIVE())){ toast('未接接口，测不了'); return; }
+    if(window.CAP_TEST_BUSY){ toast('真测能力正在运行，请等它完成'); return; }
+    var items=r.steps.slice(0,8).map(function(st){ return {provider:st.ch,model:st.m}; });
+    window.CAP_TEST_BUSY=true;
+    toast('正在真测 '+items.length+' 个模型：红图 + 思考（最多 2 次请求/模型）…');
+    window.dshCall('/models/probe-capabilities',{method:'POST',body:{items:items,force:true},timeout:240000})
+      .then(function(d){
+        if(d&&d.ok===false) throw {msg:d.msg||d.code};
+        var rows=(d&&d.items)||[];
+        rows.forEach(function(x){
+          window.CAP_TESTED[x.provider+'/'+x.model]=x;
+          window.CAP[x.provider+'/'+x.model]=Object.assign({},window.CAP[x.provider+'/'+x.model]||{},{
+            resolved:true,
+            image:x.image&&x.image.status===true,
+            efforts:x.reasoning&&x.reasoning.status===true?['high']:[],
+          });
+        });
+        if(window.__rerenderRoutes) window.__rerenderRoutes();
+        var imgs=rows.filter(function(x){return x.image&&x.image.status===true;}).length;
+        var thks=rows.filter(function(x){return x.reasoning&&x.reasoning.status===true;}).length;
+        toast('真测完成：'+imgs+'/'+rows.length+' 识图，'+thks+'/'+rows.length+' 可调思考；未知项不判支持');
+      })
+      .catch(function(e){ toast('真测能力失败：'+((e&&(e.msg||e.code))||'接口没响应')); })
+      .finally(function(){ window.CAP_TEST_BUSY=false; });
+  };
   /**
    * 真测本链路：只测这一条链路的步骤，**真发一次最小请求**。
    * ⚠️ 会花额度。所以入口写清了「会计费」，且不提供「全池真测」。
@@ -4627,14 +4660,25 @@ if(CHANNELS.length){
    * 能力标签：**实测优先、目录兜底**（用户 2026-11-21 定案）。
    * `window.CAP_REAL[key]` 来自真发请求；没有实测才用 `window.CAP[key]`（目录值）。
    */
-  function capChips(cap, real){
+  function capChips(cap, real, tested){
     var out='';
+    if(tested){
+      var im=tested.image||{}, th=tested.reasoning||{};
+      function capState(label,state){
+        var st=state.status;
+        var tail=st===true?' ✓':st==='rejected'?' 档被拒':st===false?' ✕':' 未确认';
+        return '<i class="'+(st===true?'capb':'capx')+'" title="'+String(state.detail||'').replace(/["<>]/g,'')+'">'
+          +label+tail+'</i>';
+      }
+      out+=capState('实测识图',im)+capState('可调思考',th);
+    }
     if(real && real.ok===false){
       out+='<i class="capb" style="background:rgba(255,120,120,.18);color:#ffa8a8;border-color:rgba(255,140,140,.4)">打不通</i>';
     }else if(real && real.ok===true){
       out+='<i class="capb" style="background:rgba(74,222,128,.16);color:#86efac;border-color:rgba(74,222,128,.36)">实测可用</i>';
     }
     if(!cap && !real) return out;
+    if(tested) return out;
     if(cap && cap.resolved===false && !real) out+='<i class="capx">未知</i>';
     if(cap && cap.image) out+='<i class="capb">看图</i>';
     if(cap && cap.efforts && cap.efforts.length) out+='<i class="capb">思考 '+cap.efforts.length+' 档</i>';
@@ -5146,7 +5190,8 @@ window.dshCall = function(path, opt){
   }
   var url = window.DSH_API.base.replace(/\/$/,'') + path;
   var ctrl = new AbortController();
-  var tid = setTimeout(function(){ ctrl.abort(); }, window.DSH_API.timeout);
+  /* 超时必须覆盖到「body 读完」为止：原先一拿到响应头就 clearTimeout，卡死的 body 不会被 abort。 */
+  var tid = setTimeout(function(){ ctrl.abort(); }, opt.timeout || window.DSH_API.timeout);
   return fetch(url, {
     method: opt.method || 'GET',
     headers: Object.assign({
@@ -5156,14 +5201,13 @@ window.dshCall = function(path, opt){
     body: opt.body ? JSON.stringify(opt.body) : undefined,
     signal: ctrl.signal
   }).then(function(r){
-    clearTimeout(tid);
     if(!r.ok){
       return r.json().catch(function(){ return null; }).then(function(b){
         throw {code:(b&&b.code)||('HTTP_'+r.status), msg:(b&&b.msg)||('接口返回 '+r.status)};
       });
     }
     return r.json();
-  }).catch(function(e){
+  }).then(function(d){ clearTimeout(tid); return d; }, function(e){
     clearTimeout(tid);
     throw e.code ? e : {code:'NET', msg:'连不上接口：'+(e.message||'')};
   });
@@ -7064,7 +7108,7 @@ document.addEventListener('DOMContentLoaded', function(){
   /* 页面构建戳：只用于确认「你看到的是哪一版 HTML」。
      用户 2026-11-24 报「自检里没有运行时诊断那一行」，就是因为面板里的 iframe 还在跑旧页面 ——
      有这枚戳就能一眼分辨「功能没做」和「页面没刷」。改 UI 时手动跟着改。 */
-  window.JY_UI_BUILD = '1.6.3';
+  window.JY_UI_BUILD = '1.7.9';
   try{ var bEl=document.getElementById('uiBuild'); if(bEl) bEl.textContent='build '+window.JY_UI_BUILD; }catch(e){}
 
   var RESULT = {};
@@ -7376,6 +7420,16 @@ document.addEventListener('DOMContentLoaded', function(){
     }).catch(function(){});
   };
 
+  /* 回填真测能力缓存：页面刷新后实测标签不丢。失败不影响链路展示。 */
+  window.restoreCapabilityProbes = function(){
+    if(!window.API_LIVE()) return;
+    window.dshCall('/models/capability-probes').then(function(p){
+      var rows=(p&&p.items)||[];
+      rows.forEach(function(x){ window.CAP_TESTED[x.provider+'/'+x.model]=x; });
+      if(rows.length && window.__rerenderRoutes) window.__rerenderRoutes();
+    }).catch(function(){});
+  };
+
   window.bootLive = function(fresh){
     var fails=[], done={};
     function fail(k, e){ fails.push(k+((e&&e.code)?('·'+e.code):'')); }
@@ -7428,6 +7482,7 @@ document.addEventListener('DOMContentLoaded', function(){
         var arr=(d&&d.routes)||[];
         if(!window.__feedRoutes) throw {code:'SHAPE',msg:'没有链路入口'};
         window.__feedRoutes(arr, d&&d.builtin); done.rt=1;
+        if(window.restoreCapabilityProbes) window.restoreCapabilityProbes();
       }).catch(function(e){ fail('链路', e); });
     window.dshCall('/settings').then(function(d){
         if(!d) return;
