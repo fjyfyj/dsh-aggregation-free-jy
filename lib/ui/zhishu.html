@@ -859,9 +859,20 @@ html.sheet-open,html.sheet-open body{overflow:hidden!important;overscroll-behavi
 .rt-act.primary{background:rgba(76,141,255,.16);border-color:rgba(120,170,255,.42);color:#bcd4ff}
 .rt-act.warn{background:rgba(250,204,21,.12);border-color:rgba(250,204,21,.34);color:#ffe08a}
 .rt-act:active{transform:scale(.97)}
-/* 真测失败的原因：跟在能力标签后面一行小字 */
-.rt-err{display:block;font-size:9.5px;color:#ffa8a8;margin-top:2px;line-height:1.45;
-  overflow:hidden;text-overflow:ellipsis;max-height:2.9em}
+.rt-act.busy{opacity:.55;pointer-events:none}
+/* 真测进度条：贴在链路操作区下方，一行细条 + 一句小字，测完自动消失（不占地方） */
+.rt-prog{margin-top:7px;display:none}
+.rt-prog.show{display:block}
+.rt-prog .bar{height:3px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}
+.rt-prog .bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4c8dff,#22d3ee);border-radius:2px;
+  transition:width .3s ease}
+.rt-prog .bar.busy>i{background:linear-gradient(90deg,#4c8dff,#22d3ee,#4c8dff);background-size:200% 100%;animation:rtFlow 1.2s linear infinite}
+@keyframes rtFlow{from{background-position:0 0}to{background-position:-200% 0}}
+.rt-prog .txt{margin-top:4px;font-size:10px;color:var(--txt-3);line-height:1.5}
+.rt-prog .txt.err{color:#ffa8a8}
+/* 真测失败的原因：跟在步骤行下面一行小字，可换行，不截断原因 */
+.rt-err{display:block;font-size:9.5px;color:#ffa8a8;margin-top:3px;line-height:1.45;
+  overflow:hidden;text-wrap:pretty}
 .rt-empty{padding:10px 2px;font-size:11px;color:var(--txt-3)}
 .rt-arrow{display:flex;align-items:center;gap:6px;padding-left:9px;font-size:10px;color:var(--txt-3)}
 .rt-arrow:before{content:'';width:1px;height:10px;background:var(--line-2)}
@@ -4463,9 +4474,7 @@ if(CHANNELS.length){
           +'<span class="rts"><b>'+(c?c.name:'未知渠道')+'</b><small>'
             +((c&&c.modelNames&&c.modelNames[st.m]) || st.m)+'</small>'
             +'<span class="rt-cap">'+capChips(cap,capReal,capTested)+'</span>'
-            +(capReal&&capReal.ok===false&&capReal.error
-              ? '<span class="rt-err">'+String(capReal.error).replace(/[<>&]/g,function(m){return {'<':'&lt;','>':'&gt;','&':'&amp;'}[m];}).slice(0,120)+'</span>'
-              : '')
+            +(typeof rtFailHtml==='function'?rtFailHtml(st.ch+'/'+st.m,':real')+rtFailHtml(st.ch+'/'+st.m,':cap'):'')
             +'</span>'
           +'<span class="rt-mv">'
             +'<span class="mv'+(si===0?' off':'')+'" onclick="event.stopPropagation();window.moveStep('+ci+','+si+',-1)">'
@@ -4492,11 +4501,10 @@ if(CHANNELS.length){
           +(r.order==='expiry'?'快过期优先':'按顺序')+'</span>'
         +'<span class="rt-act" onclick="window.probeRouteNow('+ci+')">'
           +'<span class="material-icons">fact_check</span>重测能力</span>'
-        +'<span class="rt-act warn" onclick="window.probeRealNow('+ci+')">'
-          +'<span class="material-icons">science</span>真测连通</span>'
-        +'<span class="rt-act warn" onclick="window.probeCapabilitiesNow('+ci+')">'
-          +'<span class="material-icons">visibility</span>真测能力</span>'
-        +'</div>';
+        +(window.__rtActBtn?window.__rtActBtn(ci,r,'probeRealNow','science','真测连通','real'):'')
+        +(window.__rtActBtn?window.__rtActBtn(ci,r,'probeCapabilitiesNow','visibility','真测能力','cap'):'')
+        +'</div>'
+        +(window.__rtProgressHtml?window.__rtProgressHtml(ci,r):'');
       h+='</div></div>';
     });
     body.innerHTML=h||'<div class="dt-empty">还没有链路<br>点右上「新增链路」建一条</div>';
@@ -4565,6 +4573,21 @@ if(CHANNELS.length){
     }
   };
   window.__rerenderRoutes=function(){ render(); };
+  window.PROBE_RUN = window.PROBE_RUN || {};   /* 进行中的真测：{ "<链路键>:<real|cap>": {done,total,label} } */
+  window.PROBE_FAIL = window.PROBE_FAIL || {};  /* 最近一次失败原因，步骤行下面红字显示 */
+  /* 进度条 DOM：只操作这一条链路的容器，不整体重画（重画会把滚动位置和展开状态弄丢）。 */
+  window.__rtProgKey = function(ci){ var r=ROUTES[ci]; return (r&&(r.id||('r'+ci)))||('r'+ci); };
+  /* 渲染期用的两个小件（定义在 __runProbe 之前，render() 每次重画都会调）。 */
+  window.__rtActBtn = function(ci,r,fn,icon,label,kind){
+    var busy=!!(window.PROBE_RUN && window.PROBE_RUN[(r.id||('r'+ci))+':'+kind]);
+    return '<span class="rt-act warn'+(busy?' busy':'')+'" onclick="window.'+fn+'('+ci+')">'
+      +'<span class="material-icons">'+icon+'</span>'+(busy?'测试中…':label)+'</span>';
+  };
+  window.__rtProgressHtml = function(ci,r){
+    var key=r.id||('r'+ci);
+    var running=(window.PROBE_RUN&&(window.PROBE_RUN[key+':real']||window.PROBE_RUN[key+':cap']));
+    return '<div class="rt-prog'+(running?' show':'')+'" id="rtProg-'+key+'"></div>';
+  };
   window.__feedRoutes=function(arr, builtin){
     if(!Array.isArray(arr)) return false;
     ROUTES.length=0;
@@ -4597,53 +4620,171 @@ if(CHANNELS.length){
   window.CAP_BUSY = {};
   window.CAP_REAL = {};   /* 真测连通结果：{ok, ms, error} */
   window.CAP_TESTED = {}; /* 真测能力：红图识别 + high 档真实思考 */
-  window.CAP_TEST_BUSY = false;
-  window.probeCapabilitiesNow=function(ci){
-    var r=ROUTES[ci]; if(!r||!r.steps.length){ toast('这条链路还没有模型'); return; }
-    if(!(window.API_LIVE&&window.API_LIVE())){ toast('未接接口，测不了'); return; }
-    if(window.CAP_TEST_BUSY){ toast('真测能力正在运行，请等它完成'); return; }
-    var items=r.steps.slice(0,8).map(function(st){ return {provider:st.ch,model:st.m}; });
-    window.CAP_TEST_BUSY=true;
-    toast('正在真测 '+items.length+' 个模型：红图 + 思考（最多 2 次请求/模型）…');
-    window.dshCall('/models/probe-capabilities',{method:'POST',body:{items:items,force:true},timeout:240000})
-      .then(function(d){
-        if(d&&d.ok===false) throw {msg:d.msg||d.code};
-        var rows=(d&&d.items)||[];
-        rows.forEach(function(x){
-          window.CAP_TESTED[x.provider+'/'+x.model]=x;
-          window.CAP[x.provider+'/'+x.model]=Object.assign({},window.CAP[x.provider+'/'+x.model]||{},{
-            resolved:true,
-            image:x.image&&x.image.status===true,
-            efforts:x.reasoning&&x.reasoning.status===true?['high']:[],
+
+  /* 读 NDJSON 流：每行一个 JSON，边到边回调。比一次性请求好在——进度条是真的在动。 */
+  window.__probeStream = function(path, body, timeoutMs, onLine){
+    if(!(window.API_LIVE&&window.API_LIVE())) return Promise.reject({code:'NO_BASE', msg:'接口地址没配'});
+    var url=window.DSH_API.base.replace(/\/$/,'')+path;
+    var ctrl=new AbortController();
+    var tid=setTimeout(function(){ ctrl.abort(); }, timeoutMs||240000);
+    return fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Device-Key':window.DSH_API.deviceKey},
+        body:JSON.stringify(body),signal:ctrl.signal})
+      .then(function(res){
+        if(!res.ok){
+          return res.json().catch(function(){return null;}).then(function(b){
+            throw {code:(b&&b.code)||('HTTP_'+res.status), msg:(b&&b.msg)||('接口返回 '+res.status)};
           });
+        }
+        var ctype=String(res.headers.get('content-type')||'');
+        /* 兼容旧后端：它返回普通 JSON（一次性结果），没有进度流。
+           此时没有逐条进度，但结果照常处理 —— 绝不能因为后端没重启就让按钮「点了没反应」。 */
+        if(ctype.indexOf('ndjson')<0){
+          return res.json().then(function(d){
+            if(d&&d.ok===false) throw {msg:(d&&d.msg)||((d&&d.error)&&(d.error.message))||'接口返回失败', code:d&&d.code};
+            var rows=(d&&d.items)||[];
+            onLine({phase:'start', total:rows.length});
+            rows.forEach(function(x){ onLine({phase:'item', item:x}); });
+            onLine({phase:'done', ok:true, items:rows});
+          });
+        }
+        var reader=res.body.getReader(), dec=new TextDecoder(), buf='', seenDone=false;
+        function pump(){
+          return reader.read().then(function(step){
+            if(step.done) return;
+            buf+=dec.decode(step.value,{stream:true});
+            var i, line;
+            while((i=buf.indexOf('\n'))>=0){
+              line=buf.slice(0,i).trim(); buf=buf.slice(i+1);
+              if(!line) continue;
+              var obj=null; try{ obj=JSON.parse(line); }catch(e){}
+              if(!obj) continue;
+              seenDone = obj.phase==='done' || obj.phase==='error';
+              onLine(obj);
+            }
+            return pump();
+          });
+        }
+        return pump().then(function(){
+          if(!seenDone){
+            /* 流提前断了：后端崩了或连接被掐。如实报，不假装成功。 */
+            throw {code:'STREAM_CUT', msg:'进度流提前中断（后端没发完就断了）'};
+          }
         });
-        if(window.__rerenderRoutes) window.__rerenderRoutes();
-        var imgs=rows.filter(function(x){return x.image&&x.image.status===true;}).length;
-        var thks=rows.filter(function(x){return x.reasoning&&x.reasoning.status===true;}).length;
-        toast('真测完成：'+imgs+'/'+rows.length+' 识图，'+thks+'/'+rows.length+' 可调思考；未知项不判支持');
       })
-      .catch(function(e){ toast('真测能力失败：'+((e&&(e.msg||e.code))||'接口没响应')); })
-      .finally(function(){ window.CAP_TEST_BUSY=false; });
+      .then(function(){ clearTimeout(tid); }, function(e){
+        clearTimeout(tid);
+        throw e.code ? e : {code:'NET', msg:'连不上接口：'+(e.message||'')};
+      });
   };
+
+  window.__rtProgPaint = function(key, state, text, isError){
+    var box=document.getElementById('rtProg-'+key); if(!box) return;
+    if(!state){ box.className='rt-prog'; box.innerHTML=''; return; }
+    var pct=state.total?Math.round(100*state.done/state.total):0;
+    box.className='rt-prog show';
+    box.innerHTML='<div class="bar'+(state.done<state.total?' busy':'')+'"><i style="width:'+pct+'%"></i></div>'
+      +'<div class="txt'+(isError?' err':'')+'"></div>';
+    box.querySelector('.txt').textContent=text;
+  };
+
+  /* 把一条失败结果翻成人话：先给结论，再给上游原因。 */
+  window.__probeWhy = function(kind, x){
+    if(kind==='real'){
+      return x.error ? ('打不通：'+x.error) : '打不通：上游没有给出原因';
+    }
+    var im=x.image||{}, th=x.reasoning||{};
+    var parts=[];
+    if(im.status!==true) parts.push('识图'+(im.status===false?'未通过':'未确认')+(im.detail?'（'+im.detail+'）':''));
+    if(th.status!==true) parts.push('思考'+(th.status==='rejected'?'该档被拒':'未确认')+(th.detail?'（'+th.detail+'）':''));
+    return parts.join('；') || '';
+  };
+  window.__probeGood = function(kind, x){
+    if(kind==='real') return x.ok===true;
+    return x.image&&x.image.status===true && x.reasoning&&x.reasoning.status===true;
+  };
+
   /**
-   * 真测本链路：只测这一条链路的步骤，**真发一次最小请求**。
-   * ⚠️ 会花额度。所以入口写清了「会计费」，且不提供「全池真测」。
+   * 真测主流程（真测连通 / 真测能力共用）。
+   * - 逐条进度：每测完一个模型立刻更新进度条与该步骤行；
+   * - 失败当场留原因：写在对应步骤行下面（不靠 toast 一闪而过）；
+   * - 进行中按钮置灰、显示「测试中…」，结束后恢复。
    */
-  window.probeRealNow=function(ci){
-    var r=ROUTES[ci]; if(!r||!r.steps.length){ toast('这条链路还没有模型'); return; }
+  window.__runProbe = function(ci, kind){
+    var r=ROUTES[ci];
+    if(!r||!r.steps.length){ toast('这条链路还没有模型'); return; }
     if(!(window.API_LIVE&&window.API_LIVE())){ toast('未接接口，测不了'); return; }
-    var items=r.steps.map(function(st){ return {provider:st.ch, model:st.m}; });
-    toast('正在真测 '+items.length+' 个模型（会花一点额度）…');
-    window.dshCall('/models/probe-real',{method:'POST',body:{items:items}})
-      .then(function(d){
-        ((d&&d.items)||[]).forEach(function(x){ window.CAP_REAL[x.provider+'/'+x.model]=x; });
+    var key=window.__rtProgKey(ci), slot=key+':'+kind;
+    if(window.PROBE_RUN[slot]) return;                      /* 正在测：重复点击无效 */
+    if(kind==='cap'&&window.PROBE_RUN[key+':real']){ toast('等真测连通测完再点'); return; }
+    if(kind==='real'&&window.PROBE_RUN[key+':cap']){ toast('等真测能力测完再点'); return; }
+
+    var items=(kind==='cap'?r.steps.slice(0,8):r.steps.slice(0,8)).map(function(st){ return {provider:st.ch, model:st.m}; });
+    var seen={}, items=items.filter(function(it){ var k=it.provider+'/'+it.model; if(seen[k]) return false; seen[k]=true; return true; });
+    var done=0, failed=[];
+    var title=kind==='cap'?'真测能力':'真测连通';
+    var note=kind==='cap'?'红图 + 思考':'真实请求';
+    window.PROBE_RUN[slot]={done:0,total:items.length,label:title};
+    /* 开测前清掉上一次的失败原因，避免新旧原因混在一起。 */
+    (r.steps||[]).forEach(function(st){ delete window.PROBE_FAIL[st.ch+'/'+st.m+':'+kind]; });
+    if(window.__rerenderRoutes) window.__rerenderRoutes();   /* 让按钮立刻变「测试中…」 */
+    window.__rtProgPaint(key,{done:0,total:items.length},title+'：准备中（'+items.length+' 个模型，'+note+'）…');
+
+    window.__probeStream(kind==='cap'?'/models/probe-capabilities':'/models/probe-real',
+        {items:items, force:true}, kind==='cap'?300000:180000,
+        function(line){
+          if(line.phase==='error'){
+            /* 后端整体失败：必须让 Promise 走 reject，否则会被下面的 done 逻辑显示成「成功」。 */
+            throw {code:line.code||'PROBE_FAILED', msg:line.msg||'后端真测失败'};
+          }
+          if(line.phase==='start' && line.total) {
+            window.PROBE_RUN[slot].total=line.total;
+          }
+          if(line.phase!=='item' || !line.item) return;
+          var x=line.item, k=x.provider+'/'+x.model;
+          done++;
+          window.PROBE_RUN[slot].done=done;
+          var total=window.PROBE_RUN[slot].total;
+          if(kind==='real'){
+            window.CAP_REAL[k]=x;
+          }else{
+            window.CAP_TESTED[k]=x;
+            window.CAP[k]=Object.assign({},window.CAP[k]||{},{
+              resolved:true,
+              image:x.image&&x.image.status===true,
+              efforts:x.reasoning&&x.reasoning.status===true?['high']:[],
+            });
+          }
+          if(!window.__probeGood(kind,x)){
+            window.PROBE_FAIL[k+':'+kind]=window.__probeWhy(kind,x);
+            failed.push(k);
+          }else{
+            delete window.PROBE_FAIL[k+':'+kind];
+          }
+          if(window.__rerenderRoutes) window.__rerenderRoutes();
+          window.__rtProgPaint(key,{done:done,total:total},
+            title+'：'+done+'/'+total+'（刚测完 '+(x.model||k).slice(0,28)+'）');
+        })
+      .then(function(){
+        delete window.PROBE_RUN[slot];
         if(window.__rerenderRoutes) window.__rerenderRoutes();
-        var ok=((d&&d.items)||[]).filter(function(x){return x.ok;}).length;
-        var all=((d&&d.items)||[]).length;
-        toast('真测完成：'+ok+'/'+all+' 可用'+(ok<all?'（打不通的标红）':''));
+        if(failed.length){
+          var first=window.PROBE_FAIL[failed[0]+':'+kind]||'';
+          window.__rtProgPaint(key,{done:done,total:done},title+'完成：'+(done-failed.length)+'/'+done+' 通过；'+failed.length+' 个有问题 —— '+first, true);
+          toast(title+'完成：'+(done-failed.length)+'/'+done+' 通过，原因已标在对应步骤下');
+        }else{
+          window.__rtProgPaint(key,null);
+          toast(title+'完成：'+done+'/'+done+' 通过');
+        }
       })
-      .catch(function(e){ toast('真测失败：'+((e&&(e.msg||e.code))||'接口没响应')); });
+      .catch(function(e){
+        delete window.PROBE_RUN[slot];
+        if(window.__rerenderRoutes) window.__rerenderRoutes();
+        window.__rtProgPaint(key,{done:done,total:items.length},title+'失败：'+((e&&(e.msg||e.code))||'接口没响应'), true);
+      });
   };
+  window.probeRealNow=function(ci){ window.__runProbe(ci,'real'); };
+  window.probeCapabilitiesNow=function(ci){ window.__runProbe(ci,'cap'); };
+
   /* 重测某条链路的全部模型（用户 2026-11-21 要求）：清掉这些键的缓存再探一次 */
   window.probeRouteNow=function(ci){
     var r=ROUTES[ci]; if(!r||!r.steps.length){ toast('这条链路还没有模型'); return; }
@@ -4660,6 +4801,13 @@ if(CHANNELS.length){
    * 能力标签：**实测优先、目录兜底**（用户 2026-11-21 定案）。
    * `window.CAP_REAL[key]` 来自真发请求；没有实测才用 `window.CAP[key]`（目录值）。
    */
+  /** 真测失败原因：写在对应步骤行下面，两类（连通 / 能力）各一行，完整不截断。 */
+  function rtFailHtml(key, kind){
+    var why=window.PROBE_FAIL && window.PROBE_FAIL[key+kind];
+    if(!why) return '';
+    var tag=kind===':real'?'真测连通':'真测能力';
+    return '<span class="rt-err">'+tag+' · '+String(why).replace(/[<>&]/g,function(m){return {'<':'&lt;','>':'&gt;','&':'&amp;'}[m];})+'</span>';
+  }
   function capChips(cap, real, tested){
     var out='';
     if(tested){
@@ -7108,7 +7256,7 @@ document.addEventListener('DOMContentLoaded', function(){
   /* 页面构建戳：只用于确认「你看到的是哪一版 HTML」。
      用户 2026-11-24 报「自检里没有运行时诊断那一行」，就是因为面板里的 iframe 还在跑旧页面 ——
      有这枚戳就能一眼分辨「功能没做」和「页面没刷」。改 UI 时手动跟着改。 */
-  window.JY_UI_BUILD = '1.7.9';
+  window.JY_UI_BUILD = '1.7.10';
   try{ var bEl=document.getElementById('uiBuild'); if(bEl) bEl.textContent='build '+window.JY_UI_BUILD; }catch(e){}
 
   var RESULT = {};

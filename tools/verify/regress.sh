@@ -38,6 +38,16 @@ say "死代码扫描" "$dead"
 echo "== 4. 客户端 bundle 回归 =="
 cout=$(cd /tmp && timeout 120 node "$JY/tools/verify/load-client.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | tail -1)
 [ "$cout" = "RESULT: OK" ] && say "客户端 bundle 求值" "✓" || { say "客户端 bundle 求值" "✗ $cout"; fail=1; }
+
+echo "== 5. 真测能力 / 进度（行为用例）=="
+# 前三组只依赖 node 内置模块，直接跑；最后一组起真实网关、要解析 @deepseek-ai peer，
+# 故必须在隔离根下、按相对路径导入（与第 2 步同一个副本）。
+for t in capability-probe.mjs capability-probe-concurrency.mjs probe-progress.mjs; do
+  out=$(timeout 60 node "$JY/tools/verify/$t" 2>&1 | tail -1)
+  case "$out" in PASS*) say "$t" "✓";; *) say "$t" "✗ $out"; fail=1;; esac
+done
+eout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/probe-ndjson-e2e.mjs 2>&1 | tail -1)
+case "$eout" in PASS*) say "probe-ndjson-e2e.mjs（真实网关）" "✓";; *) say "probe-ndjson-e2e.mjs（真实网关）" "✗ $eout"; fail=1;; esac
 alog=$(cd /tmp && timeout 120 node "$JY/tools/verify/apply-probe.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | grep '指纹' | sed 's/.*指纹: //')
 base=$(grep '指纹' "$JY/tools/verify/baseline/apply-log.v1.5.0.txt" 2>/dev/null | sed 's/.*指纹: //' || echo ebcdce2d4d43acec)
 [ -z "$base" ] && base=ebcdce2d4d43acec
