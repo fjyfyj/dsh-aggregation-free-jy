@@ -42,7 +42,7 @@ cout=$(cd /tmp && timeout 120 node "$JY/tools/verify/load-client.mjs" "$JY/lib/c
 echo "== 5. 真测能力 / 进度（行为用例）=="
 # 前三组只依赖 node 内置模块，直接跑；最后一组起真实网关、要解析 @deepseek-ai peer，
 # 故必须在隔离根下、按相对路径导入（与第 2 步同一个副本）。
-for t in capability-probe.mjs capability-probe-concurrency.mjs probe-progress.mjs; do
+for t in capability-probe.mjs capability-probe-concurrency.mjs probe-progress.mjs toter-cookie.mjs; do
   out=$(timeout 60 node "$JY/tools/verify/$t" 2>&1 | tail -1)
   case "$out" in PASS*) say "$t" "✓";; *) say "$t" "✗ $out"; fail=1;; esac
 done

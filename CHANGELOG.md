@@ -1,5 +1,31 @@
 # 变更记录
 
+## 1.7.12 — 2026-11-27
+
+### 修复：肖恩AI 余额读不出、每日签到领不了（站点改了一次下发两个 cookie）
+
+**症状**：肖恩AI 账号余额显示不出来，自动/手动每日签到全部失败；4 个账号全挂。
+插件文案是「肖恩AI：登录失败（登录成功但没有发会话）」，其实**账号密码是对的、网页能登进去**。
+
+**根因**：站点在 2026-11-27 前后开始同一次登录下发**两个** `Set-Cookie`：
+`xe_did=…`（访客标识）与 `auth_token=…`（登录态）。Node 的
+`headers.get('set-cookie')` 会把它们**拼成一个字符串**，而插件两处解析都写的是
+`raw.split(';')[0]` ⇒ 只取到第一个 `xe_did` ⇒ 永远匹配不到 `auth_token` ⇒ 返回空串
+⇒ 一律报「登录成功但没有发会话」。
+
+**修复**：新增 `lib/toter-cookie.js`，`toter-credits.js` 与 `toter-auth.js` 共用：
+- 首选标准的 `headers.getSetCookie()`（一条一项，无歧义）；
+- 不可用或返回空时回落到 `get('set-cookie')`，并按「逗号 + 空白 + `name=`」切分 ——
+  **不能裸按逗号切**，因为 cookie 的 `Expires=Wed, 26 May 2027 06:37:12 GMT` 自带逗号。
+
+**实测（真实站点、真实账号）**：
+- 修复前：余额「登录失败（登录成功但没有发会话）」，签到 `failed`；
+- 修复后：余额正常（总额 1147 / 永久 39 / 每日 1108），签到「已签到」正确识别。
+
+**回归**：新增 `tools/verify/toter-cookie.mjs`，覆盖多 cookie 拼接、`Expires` 逗号不切断、
+缺 `auth_token` 返回空、异常输入不抛、以及向后兼容（传数组/字符串）。
+旧逻辑跑该用例**必然失败**，已接入 `tools/verify/regress.sh`。
+
 ## 1.7.11 — 2026-11-26
 
 ### 修复：聚合渠道每次请求都报 `Cannot read properties of undefined (reading 'options')`
