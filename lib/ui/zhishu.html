@@ -493,8 +493,12 @@ body{
 .badge.idle{background:rgba(154,167,199,.10);color:var(--txt-2);border:1px solid rgba(154,167,199,.3)}
 .sdot.err{background:var(--bad);box-shadow:0 0 8px rgba(251,113,133,.75)}
 .acc.err .acc-name{color:var(--bad)}
-.err-note{font-size:10.5px;color:var(--bad);min-width:0;margin-left:2px;overflow:hidden;
-  text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;text-align:left;font-weight:600}
+/* 账号行的错误原因：**独占一行、完整换行**，不再截断。
+   ⚠️ 2026-11-27 用户报障「单个账号下面的错误原因被截断，看不全」：
+   原来它被塞进 `.acc-line2`（与凭据/到期同一个 flex 行）且 `nowrap + ellipsis`
+   ⇒ 手机上只看得见前十几个字，尾巴被省略号吃掉。原因恰恰是排查时最该读全的东西。 */
+.acc-err{display:block;margin-top:4px;font-size:10.5px;font-weight:600;color:var(--bad);
+  line-height:1.55;white-space:normal;overflow-wrap:anywhere;word-break:break-word;text-align:left}
 .acc-claim.bad{color:var(--bad)}
 .acc-claim.bad::before{background:var(--bad)}
 .err-box{margin-top:8px;padding:9px 10px;border-radius:10px;background:rgba(251,113,133,.07);
@@ -3337,11 +3341,13 @@ function accCard(i, a, c, n, realIdx, canMove){
   }
   /* 错误态：原因摘要放第一行（badge 后面），第二行不再叠「到期」，避免挤成一团 */
   if(a.st==='err'){
-    var en=document.createElement('span');
-    en.className='err-note';
+    /* ⚠️ 独占一行、完整显示（用户 2026-11-27：截断了看不全）。
+       原来塞进 `.acc-line2` 与凭据/到期挤一行，nowrap+ellipsis ⇒ 尾巴被吃掉。 */
+    var en=document.createElement('div');
+    en.className='acc-err';
     en.textContent='⚠ '+((a.reason&&(a.reason.msg||a.reason.code))||'不可用，原因未上报');
-    en.title=en.textContent+' · '+((a.reason&&a.reason.at)||'');
-    el.querySelector('.acc-line2').appendChild(en);
+    en.title=en.textContent+((a.reason&&a.reason.at)?(' · '+a.reason.at):'');
+    (el.querySelector('.acc-body')||el).appendChild(en);
   }
 
   /* 卡片折叠态给一眼能看见的到期提示 */
@@ -5924,7 +5930,8 @@ window.accountRefresh = function(chId, acc, done){
       if(row.latencyMs) acc.ms=row.latencyMs;
       /* ⚠️ 读余额失败时后端会把 `readError` 带回来：必须**显示出来**，
          否则用户只看到「凭据正常」却一个余额都没有（2026-11-21 报障）。 */
-      var detail = row.readError ? String(row.readError).slice(0, 60) : '';
+      /* 不再截到 60 字：读余额失败的原因常常比这长（用户 2026-11-27 要求看全）。 */
+      var detail = row.readError ? String(row.readError) : '';
       var bal = row.balance && Number.isFinite(Number(row.balance.pts)) ? ('余额 '+row.balance.pts) : '';
       toast((acc.name)+'：'+(st==='ok'?'正常':st==='warn'?'限额中':st==='off'?'已停用':'有报错')
         +(bal?(' · '+bal):'')+(detail?(' · '+detail):''));
@@ -7256,7 +7263,7 @@ document.addEventListener('DOMContentLoaded', function(){
   /* 页面构建戳：只用于确认「你看到的是哪一版 HTML」。
      用户 2026-11-24 报「自检里没有运行时诊断那一行」，就是因为面板里的 iframe 还在跑旧页面 ——
      有这枚戳就能一眼分辨「功能没做」和「页面没刷」。改 UI 时手动跟着改。 */
-  window.JY_UI_BUILD = '1.7.12';
+  window.JY_UI_BUILD = '1.7.13';
   try{ var bEl=document.getElementById('uiBuild'); if(bEl) bEl.textContent='build '+window.JY_UI_BUILD; }catch(e){}
 
   var RESULT = {};

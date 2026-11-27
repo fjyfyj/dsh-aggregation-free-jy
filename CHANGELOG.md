@@ -1,5 +1,27 @@
 # 变更记录
 
+## 1.7.13 — 2026-11-27
+
+### 修复：单个账号下的错误原因被截断、看不全
+
+**症状**：账号卡片里，状态为「错误」的账号，下面那句错误原因只显示前十几个字，尾巴变成省略号，
+排查时读不到完整原因。
+
+**根因**（在后端确认过：`reason.msg` 落库完整，实测 27 字一个不少，不是后端截断）：
+UI 把原因塞进 `.acc-line2` —— 那是与「凭据 / 到期」同一个 flex 行，样式又是
+`white-space:nowrap; text-overflow:ellipsis; overflow:hidden` ⇒ 被挤成一行后截断。
+
+**修复**：
+- 原因改为**独占一行**（追加到 `.acc-body`），新增 `.acc-err` 样式：
+  `white-space:normal` + `overflow-wrap:anywhere` + `word-break:break-word`，
+  多长都完整换行显示，长串（URL、无空格）也能断行；
+- 移除旧的 `.err-note` 单行省略号样式；
+- 「重测」提示里对 `readError` 的 `.slice(0, 60)` 硬切一并去掉（同属「看不全」）。
+
+**回归**：新增 `tools/verify/account-error-render.mjs` —— 断言样式不再用省略号、
+渲染追加到 `.acc-body` 而非 `.acc-line2`、27 字与 200 字长报文都原样保留、
+缺少 msg 时回落 code。旧页面跑该用例**必然失败**，已接入 `regress.sh`。
+
 ## 1.7.12 — 2026-11-27
 
 ### 修复：肖恩AI 余额读不出、每日签到领不了（站点改了一次下发两个 cookie）
