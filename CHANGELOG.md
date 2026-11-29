@@ -1,5 +1,27 @@
 # 变更记录
 
+## 1.7.28 — 2026-11-30
+
+### 修：`claimNote` 映射层丢失，领取原因的兜底文案永远覆盖真实提示
+
+**用户报障**：「查一下这个插件有没有类似的问题」——排查发现 `claimNote` 与 `modelRateLimits` 同型断链。
+
+**根因**：`shapeAccount`（`lib/ui-shape.js`）会返回领取失败/无可领时的**具体原因**（如 Qoder「免费体验版每月只有两周能领」、WorkBuddy「活动未开启」），而 `applyChannels` 的 ACC 映射块**漏了 `claimNote`** ⇒ `accCard` 里 `a.claimNote` 恒为 `undefined` ⇒ `claimStatus==='inactive'` 分支永远显示兜底文案「当前没有可领取的积分活动（详见「详情」）」。
+
+**影响**：1.7.17 那个 Qoder 提示修复的**二次断裂**——后端加了字段，前端映射没跟上，后端给的真实原因全部看不到。
+
+**改动**：
+
+| 文件 | 改动 |
+|---|---|
+| `lib/ui/zhishu.html` | ACC 映射块补上 `claimNote: a.claimNote \|\| ''` |
+| 同上 | 顺手补齐同类隐患 `benchAt`（`shapeAccount` 返回、映射层原先漏；当前无可见症状，防将来改用） |
+
+**效果**：`claimStatus==='inactive'` 时显示后端给的真实原因（如「免费体验版每月只有两周能领」），不再被兜底文案覆盖。
+
+**注意**：UI 已热加载生效，无需重启。
+
+
 ## 1.7.27 — 2026-11-30
 
 ### 修：限流详情看不到（`shapeAccount` 没返回 `modelRateLimits`）

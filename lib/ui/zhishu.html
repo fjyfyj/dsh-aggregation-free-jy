@@ -6882,6 +6882,18 @@ window.applyChannels = function(arr){
         reason: a.reason || null,
         claimedToday: a.claimedToday === true,
         claimStatus: a.claimStatus || null,
+        /* ⚠️⚠️ **必须带上 `claimNote`**（用户 2026-11-30 排查发现，同类断链）：
+           `shapeAccount`（`lib/ui-shape.js`）会返回领取失败/无可领时的**具体原因**
+           （如 Qoder「免费体验版每月只有两周能领」、WorkBuddy「活动未开启」），
+           而原映射层漏了这个字段 ⇒ `accCard` 里 `a.claimNote` 恒为 `undefined`
+           ⇒ `claimStatus==='inactive'` 分支永远显示兜底文案
+           「当前没有可领取的积分活动（详见「详情」）」，后端给的真实原因全部看不到。
+           ⚠️ 这是 1.7.17 那个 Qoder 提示修复的**二次断裂**：后端加了字段，前端映射没跟上。 */
+        claimNote: a.claimNote || '',
+        /* ⚠️ 同类隐患一并补齐：`shapeAccount` 返回 `benchAt`，映射层原先漏了。
+           当前 `accCard` 初始渲染不读它（只在 `accToggleBench` 后从 PATCH 响应取），
+           故**没有可见症状**，但属于同型断链，补上以防将来改用。 */
+        benchAt: a.benchAt === null || a.benchAt === undefined ? null : a.benchAt,
         /* ⚠️⚠️ **必须带上 `modelRateLimits`**（用户 2026-11-30 报障）：
            「限流详情不见了，看不到具体是哪个模型在限流。」
            原映射里漏了这个字段 ⇒ `accCard` 里 `a.modelRateLimits` 是 `undefined`
