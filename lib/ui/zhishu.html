@@ -4970,49 +4970,45 @@ if(CHANNELS.length){
   /**
    * 链路整体能力汇总：识图 / 可调思考 / 上下文交集。
    *
-   * ## 判定规则（与后端 `contextWindowFor` / `capabilityOf` 对齐）
+   * ## 判定规则（用户 2026-11-30 定案）
    *
-   * - **识图**：所有成员**都**支持才显示「可识图」；有一个不支持就不行（交集）。
-   *   实测数据优先（`CAP_TESTED`），其次目录值（`CAP`）。
-   * - **可调思考**：所有成员**都有**档位表才显示「可调思考」；有一个没有就不行（交集）。
-   *   实测数据优先（`CAP_TESTED.reasoning.status === true`），其次目录值（`cap.efforts.length > 0`）。
-   * - **上下文交集**：取所有成员窗口的**最小值**（与后端 `contextWindowFor` 同口径）。
-   *   只算**已声明**的窗口；未声明的不参与取小（与后端一致）。
-   *   跟随变化：成员增删 / 参数修改后 `render()` 会重算（`cap` 从 `window.CAP` 现读）。
+   * - **识图**：取**并集** —— 有一个成员能识图就算「可识图」。
+   *   理由：链路里有些模型能识图，有些不能；只要有一个能干，这条链路就**可以**接带图请求
+   *   （带图时派发会自动过滤出支持图片的候选，见 `aggregate-adapter` 的 `imageTargets`）。
+   * - **可调思考**：取**并集** —— 有一个成员有档位表就算「可调思考」。
+   *   理由同上：只要有一个能调，这条链路就**可以**接带思考档位的请求。
+   * - **上下文**：取**交集**（所有已声明窗口的最小值），这是这条链路**真正能用**的上下文。
+   *   理由：派发时可能落到窗口最小的那个成员，窗口取交集才不会静默撞墙。
    *
-   * ## 为什么不用后端接口
-   *
-   * 后端的 `contextWindowFor` 是聚合模型**对外声明**的值（含兜底 200K），
-   * 而这里要显示的是「链路成员的真实交集」——两者含义不同（后者更严格）。
-   * 前端现算成本极低（7 个成员、纯本地查表），不需要额外接口。
+   * ⚠️ 实测数据优先（`CAP_TESTED`），其次目录值（`CAP`）。
+   * ⚠️ 跟随变化：成员增删 / 参数修改后 `render()` 会重算（`cap` 从 `window.CAP` 现读）。
    */
   function routeCapSummary(r){
     if(!r.steps || r.steps.length === 0) return '';
-    var imageAll = true, reasoningAll = true, minWindow = null;
-    var imageKnown = false, reasoningKnown = false;
+    var imageAny = false, reasoningAny = false, minWindow = null;
     r.steps.forEach(function(st){
       var key = st.ch+'/'+st.m;
       var cap = (window.CAP && window.CAP[key]) || null;
       var tested = (window.CAP_TESTED && window.CAP_TESTED[key]) || null;
-      // 识图：实测优先，其次目录值。
+      // 识图：并集 —— 有一个支持就算。
       var img = null;
       if(tested && tested.image && tested.image.status !== undefined) img = tested.image.status === true;
       else if(cap && cap.resolved !== false && cap.image !== undefined) img = cap.image === true;
-      if(img !== null){ imageKnown = true; if(!img) imageAll = false; }
-      // 可调思考：实测优先，其次目录值。
+      if(img === true) imageAny = true;
+      // 可调思考：并集 —— 有一个有档位表就算。
       var th = null;
       if(tested && tested.reasoning && tested.reasoning.status !== undefined) th = tested.reasoning.status === true;
       else if(cap && cap.resolved !== false && Array.isArray(cap.efforts)) th = cap.efforts.length > 0;
-      if(th !== null){ reasoningKnown = true; if(!th) reasoningAll = false; }
-      // 上下文窗口交集：取所有已声明窗口的最小值。
+      if(th === true) reasoningAny = true;
+      // 上下文交集：取所有已声明窗口的最小值。
       if(cap && cap.contextWindow){
         if(minWindow === null || cap.contextWindow < minWindow) minWindow = cap.contextWindow;
       }
     });
     var out = '';
-    if(imageKnown && imageAll) out += '<i class="capb">可识图</i>';
-    if(reasoningKnown && reasoningAll) out += '<i class="capb">可调思考</i>';
-    if(minWindow !== null) out += '<i class="capx">'+Math.round(minWindow/1000)+'k 上下文（交集）</i>';
+    if(imageAny) out += '<i class="capb">可识图</i>';
+    if(reasoningAny) out += '<i class="capb">可调思考</i>';
+    if(minWindow !== null) out += '<i class="capx">'+Math.round(minWindow/1000)+'k 上下文</i>';
     if(!out) out += '<i class="capx">能力待测</i>';
     return out;
   }
