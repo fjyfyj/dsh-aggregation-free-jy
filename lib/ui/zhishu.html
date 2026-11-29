@@ -6881,7 +6881,12 @@ window.applyChannels = function(arr){
         offManual: a.offManual === true,
         reason: a.reason || null,
         claimedToday: a.claimedToday === true,
-        claimStatus: a.claimStatus || null
+        claimStatus: a.claimStatus || null,
+        /* ⚠️⚠️ **必须带上 `modelRateLimits`**（用户 2026-11-30 报障）：
+           「限流详情不见了，看不到具体是哪个模型在限流。」
+           原映射里漏了这个字段 ⇒ `accCard` 里 `a.modelRateLimits` 是 `undefined`
+           ⇒ `limitDetailHtml` 拿不到数据就返回空 ⇒ 展开后看不到限流详情。 */
+        modelRateLimits: a.modelRateLimits || {}
       };
     });
   });
