@@ -3383,7 +3383,22 @@ function accCard(i, a, c, n, realIdx, canMove){
   var m=ST_META[a.st];
   if(realIdx===undefined) realIdx=i;
   if(canMove===undefined) canMove=true;
-  var badge=(a.st==='ok'?'':'<span class="badge '+m[0]+'">'+m[1]+'</span>')
+  /* ⚠️⚠️ **warn 状态必须显示是哪个模型限流**（用户 2026-11-30 报障）：
+     「讯飞渠道限流时只限模型，但一个模型限流了它整个账号都显示限流。」
+     `modelRateLimits` 是 `{模型: 解禁时刻}` 的字典，每个模型独立；但原 badge
+     只写「限流」两字，把模型信息吞掉了 —— 用户以为整个账号都废了。
+     ⇒ badge 里补上被限的模型名（最多 2 个，再多折叠）。 */
+  var warnModels = (a.st==='warn' && a.modelRateLimits)
+    ? Object.keys(a.modelRateLimits).filter(function(m){
+        return typeof a.modelRateLimits[m]==='number' && a.modelRateLimits[m] > Date.now();
+      })
+    : [];
+  var warnLabel = m[1];
+  if(warnModels.length === 1) warnLabel = m[1]+' · '+warnModels[0];
+  else if(warnModels.length > 1) warnLabel = m[1]+' · '+warnModels[0]+' 等 '+warnModels.length+' 个模型';
+  var badge=(a.st==='ok'?'':'<span class="badge '+m[0]+'" title="'+
+      (warnModels.length?warnModels.map(function(x){return x+' · 解禁 '+window.fmtResetAt(a.modelRateLimits[x]);}).join('; ')
+       :'该账号在某模型上撞了限流/额度冷却，被自动跳过')+'">'+warnLabel+'</span>')
     +(a.bench?'<span class="badge idle" title="临时移出选号">移出</span>':'');
   var cls=a.st==='off'?' disabled':(a.st==='warn'?' limited':(a.st==='err'?' err':''));
   var ptsStyle=a.st==='warn'?' style="color:var(--warn)"':(a.st==='off'?' style="color:var(--txt-3)"':'');
