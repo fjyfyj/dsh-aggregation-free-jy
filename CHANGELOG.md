@@ -1,5 +1,40 @@
 # 变更记录
 
+## 1.7.18 — 2026-11-29
+
+### 修：WorkBuddy 国际版「活动没开」被当成「今天已签到」，整天不再重试
+
+**用户报障**：「WorkBuddy 国际版不是每天模拟对话、次日得 30 积分吗？怎么几天一直没加？」
+
+**实测上游（真实凭据，2026-11-29）**：
+
+| 端点 | 结果 |
+|---|---|
+| `POST /v2/billing/meter/checkin-activity-status` | `active: false`、`today_checked_in: false`、`start_time/end_time/activity_name` 全空 |
+| `POST /v2/billing/meter/daily-checkin` | **HTTP 400 · `code: 10001` · `签到活动未开启或已过期`** |
+| `GET /activity/growth/streak` | `days: 0`、`month_total_days: 1`；阶梯 7 天 **0 积分** / 14 天 50 / 28 天 150 |
+
+**真 bug**：`10001` 在**国内版**是「今日已签到」（`CODE_ALREADY_CLAIMED`），
+而国际版**用同一个码**表示「活动未开启或已过期」。旧代码只按码判 ⇒ 把「活动没开」
+翻成 `already-claimed` ⇒ `computeClaimSummary` 记 `coversToday` ⇒ 自动签到当天
+**不再重试**，界面还显示「已领取」。用户看到的「几天一直没加」正落在这条链上。
+
+**修复**：
+- 国际版先按**文案**锚定活动关闭（`活动未开启|未开始|已过期|已结束`）再判码，
+  命中即 `inactive`（会重试、如实告知）；
+- 新增 `inactiveActivityHint(product)`：国际版说明「每日奖励挂在活动上，活动关闭期间
+  不会到账，不是漏领」并带上连登阶梯真实数值；国内版文案不变；
+- 预检闸门（`active:false` 直接跳过领取）改用同一份说明。
+
+**顺带说明（不是 bug）**：用户记忆里的「30 积分」确有其事 ——
+`get-user-resource` 里有一笔 `Bonus Pack` **30 额度**、周期 11-23 → 12-23，**已用满 30/30**。
+它不是每日发放，而是一次性奖励包；之后活动关闭，所以再没有新的。
+
+**回归**：新增 `tools/verify/workbuddy-inactive.mjs`，覆盖实测原文必须判 `inactive`、
+真·今日已签到仍判 `already-claimed`、国内版 `10001` 不受影响、四种关闭措辞、
+成功路径不被改坏、状态查询读数、文案按产品区分。修复前该报文被判
+**`already-claimed`**（已实测复现），已接入 `regress.sh`。
+
 ## 1.7.17 — 2026-11-29
 
 ### 改：Qoder「没有可领活动」不再是一句无从下手的话
