@@ -1264,7 +1264,7 @@ html,body{height:100%;overflow:hidden}
     <div class="bbtn primary" onclick="window.claimChannel(this)"><span class="material-icons">redeem</span>一键领取</div>
     <div class="bbtn ghost" onclick="window.openChannelDetail()"><span class="material-icons">receipt_long</span>详情</div>
     <div class="bbtn ghost" onclick="retestAll(this)"><span class="material-icons">monitor_heart</span>刷新所有</div>
-    <div class="bbtn danger" onclick="toast('重置：把该渠道所有账号的限流/失败计数清零、恢复为可用（原型仅提示，真实插件需长按确认）')"><span class="material-icons">restart_alt</span>重置</div>
+    <div class="bbtn danger" onclick="window.resetChannelLimits(this)"><span class="material-icons">restart_alt</span>重置</div>
   </div>
 
   <!-- 账号列表 -->
@@ -2734,7 +2734,7 @@ window.openChannelDetail=function(){
   h+='<div class="chd-sec"><span>账号领取回执 · 每账号 100 分</span><span>'+ok.length+' 成功 / '+list.length+' 个</span></div>';
   list.forEach(function(a){
     var cls=a.st==='ok'?'ok':(a.st==='err'?'bad':(a.st==='warn'?'warn':'off'));
-    var txt=a.st==='ok'?'成功':(a.st==='err'?'错误':(a.st==='warn'?'限额跳过':'未登录'));
+    var txt=a.st==='ok'?'成功':(a.st==='err'?'错误':(a.st==='warn'?'限流跳过':'未登录'));
     h+='<div class="chd-row"><span class="ava" style="width:20px;height:20px;font-size:10px;background:'+c.g+'">'
       +(list.indexOf(a)+1)+'</span><span class="nm">'+a.name+'</span>'
       +'<span class="st '+cls+'">'+txt+'</span>'
@@ -3111,7 +3111,79 @@ function mkAcc(pre, i, st, pts, pct, exp){
   return {name:pre+'-'+hex, cred:(pre+'_account_'+hex).toUpperCase(), st:st, pts:pts, pct:pct, exp:exp};
 }
 var ACC={};        /* 账号全部来自 GET /channels 的 accounts */
-var ST_META={ ok:['ok',''], warn:['warn','限额'], err:['err','错误'], off:['off','已停用'] };
+/* ⚠️ warn 的语义是「该账号在某模型上撞了限流/额度冷却，被自动跳过」，不是「余额用尽」。
+   文案写「限额」会让人以为额度没了（用户 2026-11-29 就是这么困惑的），故改「限流」。 */
+var ST_META={ ok:['ok',''], warn:['warn','限流'], err:['err','错误'], off:['off','已停用'] };
+
+/* ================= 限流（原「限额」）的展示与清除 =================
+   ⚠️ 这里必须给真实原因和真实解禁时刻，不要再说「近 1 小时调用超阈值」——
+   那是早期写死的一句猜测。真实数据就在 `a.modelRateLimits`（{模型: 解禁毫秒}），
+   两种来源的冷却时长不同：
+     · 额度/积分用尽 → 重置到**北京时间当日 24:00**；
+     · HTTP 429 限流  → **+1 小时**。
+   用户 2026-11-29 报障「明明没限额却显示限额、刷新也不消失」正卡在这套文案上。 */
+
+/** 把一个解禁时刻说成「还剩多久 / 具体几点」。 */
+window.fmtResetAt = function(ms){
+  if(typeof ms !== 'number' || !isFinite(ms)) return '时刻未知';
+  var left = ms - Date.now();
+  if(left <= 0) return '已过期';
+  var mins = Math.round(left/60000);
+  var d = new Date(ms);
+  var hh = ('0'+d.getHours()).slice(-2), mm = ('0'+d.getMinutes()).slice(-2);
+  if(mins < 60) return mins+' 分钟后（'+hh+':'+mm+'）';
+  if(mins < 24*60) return Math.round(mins/60)+' 小时后（'+hh+':'+mm+'）';
+  return Math.round(mins/1440)+' 天后（'+(d.getMonth()+1)+'/'+d.getDate()+' '+hh+':'+mm+'）';
+};
+
+/** 账号卡详情里的一行：列出**哪些模型**在冷却、各自何时解禁。 */
+function limitDetailHtml(a){
+  var limits = a.modelRateLimits || {};
+  var rows = Object.keys(limits)
+    .filter(function(m){ return typeof limits[m]==='number' && limits[m] > Date.now(); })
+    .map(function(m){ return m+' · 解禁 '+window.fmtResetAt(limits[m]); });
+  if(!rows.length) rows = ['没有未过期的冷却标记（状态可能刚过期，刷新即可）'];
+  return '<div class="kv"><span>限流原因</span><b>'+rows.slice(0,4).join('<br>')
+    +(rows.length>4?('<br>…另有 '+(rows.length-4)+' 个模型'):'')+'</b></div>';
+}
+
+/**
+ * 一键清掉该渠道**所有账号**的限流冷却。
+ *
+ * ⚠️ 这是「重置」按钮的真实现（此前那句 onclick 只是 toast，写着「原型仅提示」，
+ *    于是用户遇到卡住的冷却**只能重启 App** —— 2026-11-29 报障即此）。
+ * ⚠️ 串行调用而不是 Promise.all：每个请求都是「读整表 → 改 → 写回」，
+ *    并发会把彼此的写入覆盖掉。
+ */
+window.resetChannelLimits = function(btn){
+  /* 取当前渠道的方式与同排的 claimChannel / openChannelDetail 一致。 */
+  var c = CH_MAP[curChannel];
+  if(!c) return;
+  var list = ACC[c.id] || [];
+  if(!list.length){ toast('该渠道没有账号'); return; }
+  var cooled = list.filter(function(a){
+    var l=a.modelRateLimits||{};
+    return Object.keys(l).some(function(m){ return typeof l[m]==='number' && l[m]>Date.now(); });
+  });
+  if(!cooled.length){ toast('没有需要清除的限流标记'); return; }
+  if(btn && btn.getAttribute('data-busy')==='1') return;
+  if(btn) btn.setAttribute('data-busy','1');
+  var done=0;
+  var step=function(i){
+    if(i>=cooled.length){
+      if(btn) btn.removeAttribute('data-busy');
+      toast('已清除 '+done+' 个账号的限流标记');
+      if(window.refreshAll) window.refreshAll(true);
+      return;
+    }
+    window.dshCall('/accounts/'+encodeURIComponent(cooled[i].id)+'/reset',{method:'POST',body:{}})
+      .then(function(){ done++; })
+      .catch(function(){ /* 单个失败不拦后续 */ })
+      .then(function(){ step(i+1); });
+  };
+  step(0);
+};
+
 
 /* 真实数据里 st / reason 都来自后端；这里把两条演示号标成「错误」，好看到样式 */
 window.seedDemoErrors = function(){
@@ -3241,7 +3313,7 @@ function renderChannelCard(p){
     var d=document.createElement('div');
     d.className='acav'; d.style.background=c.g;
     d.innerHTML=(idx+1)+'<i class="'+(a.st==='ok'?'':(a.st==='warn'?'warn':'dim'))+'"></i>';
-    d.title=a.name+' · '+(a.st==='ok'?'可用':a.st==='warn'?'限额':'已停用')+'（点一下跳到该账号）';
+    d.title=a.name+' · '+(a.st==='ok'?'可用':a.st==='warn'?'限流':'已停用')+'（点一下跳到该账号）';
     d.style.cursor='pointer';
     d.onclick=function(){ window.focusAcc(c.id, idx); };
     ab.appendChild(d);
@@ -3279,7 +3351,7 @@ function accCard(i, a, c, n, realIdx, canMove){
     +'<div class="bkt" data-bkt></div>'
     +'<div class="kv"><span>有效期</span><b class="kv-exp"></b></div>'
     +'<div class="kv"><span>今日已领额度</span><b class="kv-clm"></b></div>'
-    +(a.st==='warn'?'<div class="kv"><span>限额原因</span><b>近 1 小时调用超阈值，自动跳过中</b></div>':'')
+    +(a.st==='warn'?limitDetailHtml(a):'')
     +(a.st==='off'?'<div class="kv"><span>停用</span><b>手动禁用 · 不连接 · 不参与选号</b></div>'
       :(a.bench?'<div class="kv"><span>选号</span><b>临时移出选号 · 仍可领取</b></div>':''))
     +(a.st==='err'?'<div class="kv"><span>不可用原因</span><b style="color:var(--bad)">'+((a.reason&&a.reason.msg)||'账号不可用，原因未上报')+'</b></div>'
@@ -5933,7 +6005,7 @@ window.accountRefresh = function(chId, acc, done){
       /* 不再截到 60 字：读余额失败的原因常常比这长（用户 2026-11-27 要求看全）。 */
       var detail = row.readError ? String(row.readError) : '';
       var bal = row.balance && Number.isFinite(Number(row.balance.pts)) ? ('余额 '+row.balance.pts) : '';
-      toast((acc.name)+'：'+(st==='ok'?'正常':st==='warn'?'限额中':st==='off'?'已停用':'有报错')
+      toast((acc.name)+'：'+(st==='ok'?'正常':st==='warn'?'限流中':st==='off'?'已停用':'有报错')
         +(bal?(' · '+bal):'')+(detail?(' · '+detail):''));
       if(typeof done==='function') done();
       if(window.refreshAll) window.refreshAll(true);
@@ -7263,7 +7335,7 @@ document.addEventListener('DOMContentLoaded', function(){
   /* 页面构建戳：只用于确认「你看到的是哪一版 HTML」。
      用户 2026-11-24 报「自检里没有运行时诊断那一行」，就是因为面板里的 iframe 还在跑旧页面 ——
      有这枚戳就能一眼分辨「功能没做」和「页面没刷」。改 UI 时手动跟着改。 */
-  window.JY_UI_BUILD = '1.7.14';
+  window.JY_UI_BUILD = '1.7.15';
   try{ var bEl=document.getElementById('uiBuild'); if(bEl) bEl.textContent='build '+window.JY_UI_BUILD; }catch(e){}
 
   var RESULT = {};
