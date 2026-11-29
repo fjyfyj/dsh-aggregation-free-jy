@@ -553,6 +553,14 @@ body{
 .kv{display:flex;justify-content:space-between;gap:12px;font-size:12px;padding:5px 0;border-top:1px dashed var(--line)}
 .kv span{color:var(--txt-3)}
 .kv b{color:var(--txt-2);font-weight:500;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 长文案的 kv 值：**换行显示、不截断**。
+   ⚠️ 2026-11-29 用户报障「今日已领额度那行被截断」——
+   领取提示是一整句话（`1420 积分 · 本插件今日已到账（再次点击会显示已签到，不影响这笔）`），
+   套上上面那条 `nowrap + ellipsis` 后在手机上只剩前半截。
+   `flex:1 1 auto; min-width:0` 是必须的：flex 项的 `min-width:auto` 会拒绝收缩到内容宽度以下，
+   光把 nowrap 改成 normal 仍然溢出。 */
+.kv b.wrap{flex:1 1 auto;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;
+  overflow-wrap:anywhere;word-break:break-word;line-height:1.5}
 
 /* ---------- 详情页（按日期分组的明细） ---------- */
 .page{
@@ -3143,7 +3151,7 @@ function limitDetailHtml(a){
     .filter(function(m){ return typeof limits[m]==='number' && limits[m] > Date.now(); })
     .map(function(m){ return m+' · 解禁 '+window.fmtResetAt(limits[m]); });
   if(!rows.length) rows = ['没有未过期的冷却标记（状态可能刚过期，刷新即可）'];
-  return '<div class="kv"><span>限流原因</span><b>'+rows.slice(0,4).join('<br>')
+  return '<div class="kv"><span>限流原因</span><b class="wrap">'+rows.slice(0,4).join('<br>')
     +(rows.length>4?('<br>…另有 '+(rows.length-4)+' 个模型'):'')+'</b></div>';
 }
 
@@ -3350,11 +3358,11 @@ function accCard(i, a, c, n, realIdx, canMove){
     +'<div class="acc-detail"><div class="kv"><span>凭据</span><b class="kv-cred mono"></b></div>'
     +'<div class="bkt" data-bkt></div>'
     +'<div class="kv"><span>有效期</span><b class="kv-exp"></b></div>'
-    +'<div class="kv"><span>今日已领额度</span><b class="kv-clm"></b></div>'
+    +'<div class="kv"><span>今日已领额度</span><b class="kv-clm wrap"></b></div>'
     +(a.st==='warn'?limitDetailHtml(a):'')
     +(a.st==='off'?'<div class="kv"><span>停用</span><b>手动禁用 · 不连接 · 不参与选号</b></div>'
       :(a.bench?'<div class="kv"><span>选号</span><b>临时移出选号 · 仍可领取</b></div>':''))
-    +(a.st==='err'?'<div class="kv"><span>不可用原因</span><b style="color:var(--bad)">'+((a.reason&&a.reason.msg)||'账号不可用，原因未上报')+'</b></div>'
+    +(a.st==='err'?'<div class="kv"><span>不可用原因</span><b class="wrap" style="color:var(--bad)">'+((a.reason&&a.reason.msg)||'账号不可用，原因未上报')+'</b></div>'
         +'<div class="kv"><span>错误码</span><b class="mono" style="font-size:11px">'+((a.reason&&a.reason.code)||'UNKNOWN')+'</b></div>'
         +'<div class="kv"><span>发生时间</span><b>'+((a.reason&&a.reason.at)||'—')+'</b></div>':'')
     +'</div>'
@@ -3458,7 +3466,7 @@ function accCard(i, a, c, n, realIdx, canMove){
     claimEl.className='acc-claim ok';
     claimEl.textContent='+'+fmtPts(a.clm);
     el.querySelector('.kv-clm').textContent=fmtPts(a.clm)+' 积分 · 本插件今日已到账'
-      +(a.claimStatus==='already'?'（再次点击会显示已签到，不影响这笔）':'');
+      +(a.claimStatus==='already'?'（再点会显示已签到，不影响这笔）':'');
   }else if(a.claimStatus==='already'||a.claimedToday===true){
     /* 走到这里说明**本插件没领到任何额度**（clm=0），而流水里有「已签到」：
        这笔不是本插件领的，是你在别处先领过了 ⇒ 显示「今日已领取」。 */
@@ -7335,7 +7343,7 @@ document.addEventListener('DOMContentLoaded', function(){
   /* 页面构建戳：只用于确认「你看到的是哪一版 HTML」。
      用户 2026-11-24 报「自检里没有运行时诊断那一行」，就是因为面板里的 iframe 还在跑旧页面 ——
      有这枚戳就能一眼分辨「功能没做」和「页面没刷」。改 UI 时手动跟着改。 */
-  window.JY_UI_BUILD = '1.7.15';
+  window.JY_UI_BUILD = '1.7.16';
   try{ var bEl=document.getElementById('uiBuild'); if(bEl) bEl.textContent='build '+window.JY_UI_BUILD; }catch(e){}
 
   var RESULT = {};
