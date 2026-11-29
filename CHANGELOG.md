@@ -1,5 +1,54 @@
 # 变更记录
 
+## 1.7.19 — 2026-11-29
+
+### 修：聚合链路的上下文窗口**从来没算过交集**，恒为兜底 200K；用户改的模型参数不生效
+
+**用户报障**：「这个值现在是 200K 的，不是说应该取交集吗？」「那两个未声明的我明明在模型参数那里都改成 1M 了，它却没使用，这说明它没连在一起。」
+
+**根因一（主因，字段名不匹配）**：
+
+`contextWindowFor()` 读 `candidate.realId`，但它**唯一的调用方**传进来的是
+`combo.models`，而链路成员落盘在 `combos.json` 里的字段名是 **`model`**：
+
+```js
+context: { contextWindow: await this.contextWindowFor(model, combo.models, signal) }
+//                                  combo.models = [{ provider, model }]  ← 没有 realId
+```
+
+⇒ `capabilityOf(provider, undefined)` 全部解析失败 ⇒ `narrowest` 恒为 `undefined`
+⇒ **永远**落到 `AGGREGATE_FALLBACK_CONTEXT_WINDOW`（200,000）。
+**交集逻辑写对了，但从来没被真正执行过一次。**
+
+**根因二（改参数不生效）**：`capabilityCache` / `contextWindowCache` **没有 TTL**，
+只由 `refreshCatalog` 清空。用户改「模型参数」时没有任何东西通知它们 ⇒
+读到的是按旧参数算出的窗口。直连模型则每次 `resolveModelInfo` 都现读覆盖，所以
+**「直连生效、聚合不生效」**，且完全静默。
+
+**根因三（注释与实现矛盾）**：`AGGREGATE_FALLBACK_CONTEXT_WINDOW` 的注释写
+「取候选集的最大值」，而实现取**最小值**。按那条注释去「修」会把正确实现改坏。
+
+**改动**：
+
+| 文件 | 改动 |
+|---|---|
+| `lib/aggregate-adapter.js` | `realIdOf()` 兼容 `realId` / `model` 两种形状；缺 id 跳过 |
+| 同上 | 新增 `syncOverridesRevision()`：覆盖表修订号一变，清能力 / 失败 / 窗口 / 候选序四处缓存 |
+| 同上 | 已关闭 / 冻结的渠道**不参与交集**（它们永远不会收到请求） |
+| 同上 | 修正「取最大值」注释为「取最小值（交集）」，并注明用户覆盖优先 |
+| `lib/model-overrides.js` | 新增模块级 `revision` 与 `overridesRevision()`；`set` / `clear` / `save` 各 +1 |
+| `lib/ui/zhishu.html` | 链路成员标签**始终**显示上下文窗口（原来被 `if(tested) return` 挡住，跑过真测就永远看不到）；手动改过的标「·改」；未声明的显示「窗口未知」 |
+| 同上 | 链路成员新增「参数」按钮（青色 `tune`），就地打开**同一个**模型参数对话框，与总览页共用一份覆盖表 |
+| `tools/verify/override-invalidation.mjs` | 新用例：修订号单调、缓存按需失效、窗口交集吃进覆盖值、改小后重算 |
+
+**实测（2026-11-29，网关 `/v1/models`）**：`aggregate/combo:deepseek-4-1-flash`
+的 `context_window` 原为 **200000**（兜底值）；链路各成员实际声明
+qodercn/raccoon/xlh = **1,000,000**、loomy/modelscope = **1,048,576**、
+trae/toter 上游**未声明**（用户已在参数里补成 1,000,000）。
+
+**注意**：后端 `.js` 改动需重启 DSH App 生效；UI 部分（`zhishu.html`）每次请求重读，已即时生效。
+
+
 ## 1.7.18 — 2026-11-29
 
 ### 修：WorkBuddy 国际版「活动没开」被当成「今天已签到」，整天不再重试

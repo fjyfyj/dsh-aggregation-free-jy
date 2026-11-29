@@ -785,6 +785,10 @@ html.sheet-open,html.sheet-open body{overflow:hidden!important;overscroll-behavi
   color:var(--txt-3);background:rgba(255,255,255,.06)}
 .rt-x .material-icons{font-size:13px}
 .rt-x:active{background:rgba(251,113,133,.2);color:var(--bad)}
+/* 「参数」按钮：与删除键**同尺寸同位置感**，但按下是青色的 —— 用户点错会删模型，
+   两个键长得一样太危险（本仓库红线：危险操作不得与普通操作外观相同）。 */
+.rt-x.rt-param{background:rgba(34,211,238,.12);color:#9be8f6}
+.rt-x.rt-param:active{background:rgba(34,211,238,.26);color:#c8f4ff}
 .rt-del{width:26px;height:26px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;
   color:var(--txt-3);border:1px solid var(--line);background:rgba(255,255,255,.03)}
 .rt-del .material-icons{font-size:15px}
@@ -2768,6 +2772,35 @@ window.openChannelDetail=function(){
 
 /* ---- 模型管理：每个渠道单独维护模型清单（路由链路 / 网关都从这取） ---- */
 var mmCh='';
+/**
+ * 从**链路成员**直接打开「模型参数」对话框（用户 2026-11-29 要求）。
+ *
+ * ## 为什么要这个入口
+ *
+ * 原来只有「总览 → 往下滑到各渠道 → 点模型 → 参数」这一条路。用户要改的往往正是
+ * **链路里的某个成员**（比如链路头窗口太大、尾巴窗口太小），却得先记住它属于哪个渠道、
+ * 再滚回去找 —— 而且链路成员里还有**已关闭渠道**（如 trae），总览页根本不列它，
+ * 等于**无法修改**。
+ *
+ * ## 为什么必须是「同一个对话框」而不是新做一套
+ *
+ * 参数只有**一份真源**（`model-overrides.json`，经 `/model-overrides` 读写）。
+ * 链路侧另做一套表单就会变成两处写入、两处校验，最终必然分叉（本仓库反复踩过）。
+ * 故这里只是把 `mmCh` 指向该成员所属渠道，然后**复用** `mmParams` ——
+ * 两个入口改的是同一行数据，改完互相可见。
+ *
+ * ⚠️ 渠道不在 `CH_MAP` 里（已关闭 / 未登录）时不能静默 return：
+ * 用户点了没反应会以为按钮坏了。给出明确提示与出路。
+ */
+window.mmParamsFor = function(ch, model){
+  if(!CH_MAP[ch]){
+    toast('渠道 '+ch+' 当前不在列表里（已关闭 / 未登录），无法改它的模型参数');
+    return;
+  }
+  mmCh = ch;
+  if(typeof window.mmParams === 'function') window.mmParams(model);
+};
+
 function mmRefresh(c){
   if(window.renderChannelCard) window.renderChannelCard(c.id);
   if(window.renderAccounts) window.renderAccounts(curChannel);
@@ -4502,6 +4535,14 @@ if(CHANNELS.length){
      */
     if(pickerOpen()){ pendingRender=true; return; }
     pendingRender=false;
+    /* 链路成员要显示「窗口 ·改」标记，就得知道用户改过哪些参数。
+       ⚠️ 只补一次（`MM_OVR_LOADING`）：`render()` 会被频繁调用，每次都发请求
+       等于给面板加一层无谓往返；回调里再画一遍把标记补上。 */
+    if(window.MM_OVR && Object.keys(window.MM_OVR).length===0 && !window.MM_OVR_LOADING
+       && typeof window.mmLoadOverrides==='function' && window.API_LIVE && window.API_LIVE()){
+      window.MM_OVR_LOADING=true;
+      window.mmLoadOverrides(function(){ window.MM_OVR_LOADING=false; render(); });
+    }
     var body=document.getElementById('routeBody');
     var h='';
     ROUTES.forEach(function(r,ci){
@@ -4562,7 +4603,7 @@ if(CHANNELS.length){
           +'<span class="rt-ava" style="background:'+(c?c.g:'#666')+'">'+(c?c.letter:'?')+'</span>'
           +'<span class="rts"><b>'+(c?c.name:'未知渠道')+'</b><small>'
             +((c&&c.modelNames&&c.modelNames[st.m]) || st.m)+'</small>'
-            +'<span class="rt-cap">'+capChips(cap,capReal,capTested)+'</span>'
+            +'<span class="rt-cap">'+capChips(cap,capReal,capTested,capKey)+'</span>'
             +(typeof rtFailHtml==='function'?rtFailHtml(st.ch+'/'+st.m,':real')+rtFailHtml(st.ch+'/'+st.m,':cap'):'')
             +'</span>'
           +'<span class="rt-mv">'
@@ -4571,6 +4612,12 @@ if(CHANNELS.length){
             +'<span class="mv'+(si===r.steps.length-1?' off':'')+'" onclick="event.stopPropagation();window.moveStep('+ci+','+si+',1)">'
               +'<span class="material-icons">keyboard_arrow_down</span></span>'
           +'</span>'
+          /* ⚠️「参数」入口（用户 2026-11-29 要求）：链路成员**就地**可改上下文 / 输出上限，
+             不必先记住它属于哪个渠道再滚到总览页去找；已关闭的渠道在总览页根本不列，
+             只有这个入口能改到。打开的是**同一个**对话框（同一份覆盖表），两处互通。 */
+          +'<span class="rt-x rt-param" title="模型参数" '
+            +'onclick="event.stopPropagation();window.mmParamsFor(\''+st.ch+'\',\''+String(st.m).replace(/'/g,"\\'")+'\')">'
+            +'<span class="material-icons">tune</span></span>'
           +'<span class="rt-x" onclick="event.stopPropagation();window.delStep('+ci+','+si+')">'
             +'<span class="material-icons">close</span></span>'
           +'<span class="material-icons rt-go">chevron_right</span></div>';
@@ -4897,7 +4944,11 @@ if(CHANNELS.length){
     var tag=kind===':real'?'真测连通':'真测能力';
     return '<span class="rt-err">'+tag+' · '+String(why).replace(/[<>&]/g,function(m){return {'<':'&lt;','>':'&gt;','&':'&amp;'}[m];})+'</span>';
   }
-  function capChips(cap, real, tested){
+  /**
+   * @param key 该成员的 `渠道/模型` 键（用于查用户是否手动改过参数）。
+   *   ⚠️ 必传：窗口标签要区分「目录值」与「用户改的值」，否则用户无法确认自己填的生效了没有。
+   */
+  function capChips(cap, real, tested, key){
     var out='';
     if(tested){
       var im=tested.image||{}, th=tested.reasoning||{};
@@ -4915,11 +4966,29 @@ if(CHANNELS.length){
       out+='<i class="capb" style="background:rgba(74,222,128,.16);color:#86efac;border-color:rgba(74,222,128,.36)">实测可用</i>';
     }
     if(!cap && !real) return out;
+    /* ⚠️⚠️ **窗口这一格不受 `tested` 影响**（用户报障 2026-11-29「我在链路那里
+       怎么看不到各个模型的上下文」）。
+       原来这里紧跟着 `if(tested) return out;` ⇒ 只要跑过「真测能力」，上面那两个
+       实测标签一出，**窗口标签就永远不渲染**。于是用户看到的是「有的模型有窗口、
+       跑过测试的都没有」，而不是「都没有」—— 更难判断是数据缺失还是渲染漏了。
+       窗口是**目录/覆盖值**，与「实测能不能看图」是两回事，不该被它挡住。 */
+    if(cap && cap.contextWindow){
+      /* 用户手动改过的值要标出来：否则「我填了 1M」与「目录本来就说 1M」长得一样，
+         用户没法确认自己填的有没有被采纳（本仓库红线：静默一律不做）。 */
+      var ovrRow = (key && window.MM_OVR) ? window.MM_OVR[key] : null;
+      var isOvr = !!(ovrRow && ovrRow.contextWindow);
+      out+='<i class="'+(isOvr?'capb':'capx')+'" title="'
+        +String(cap.contextWindow)+' tokens'
+        +(isOvr?'（你在「模型参数」里手动设定，优先于目录值）':'（目录 / 上游声明）')
+        +'">'
+        +Math.round(cap.contextWindow/1000)+'k 上下文'+(isOvr?' ·改':'')+'</i>';
+    }else if(cap && cap.resolved!==false){
+      out+='<i class="capx" title="该模型没有声明上下文窗口；可在「模型参数」里自己填一个">窗口未知</i>';
+    }
     if(tested) return out;
     if(cap && cap.resolved===false && !real) out+='<i class="capx">未知</i>';
     if(cap && cap.image) out+='<i class="capb">看图</i>';
     if(cap && cap.efforts && cap.efforts.length) out+='<i class="capb">思考 '+cap.efforts.length+' 档</i>';
-    if(cap && cap.contextWindow) out+='<i class="capx">'+Math.round(cap.contextWindow/1000)+'k 上下文</i>';
     if(cap && !cap.image && cap.efforts && cap.efforts.length===0 && !cap.contextWindow && !real) out+='<i class="capx">纯文本</i>';
     return out;
   }
