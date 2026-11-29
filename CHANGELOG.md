@@ -1,5 +1,32 @@
 # 变更记录
 
+## 1.7.20 — 2026-11-30
+
+### 修：聚合链路一个账号没额度就跳渠道，不先切同渠道另一个账号
+
+**用户报障**：「单个账号没额度了，但另一个账号还有额度，它就直接跳到另一个渠道了。不应该优先切换到另一个账号吗？」
+
+**根因**：`failureMemory` 的键是 `provider\u0000realId`（渠道+模型），**没有账号维度**。
+一个号的额度耗尽 ⇒ 整个渠道被记 60 分钟 `billing` 冷却 ⇒ 下一轮 `applyCooldown` 把它折算成 `UNUSABLE` ⇒ **整个渠道退出轮换** ⇒ 请求跳到下一个渠道，哪怕同渠道的另一个号还有余额。
+
+这与 `modelRateLimits`（账号级、按模型）的语义**直接冲突**：限流类（429）由各适配器记账号级标记（如 loomy 记到 `updateModelRateLimit(accountId, modelId, …)`），**只有聚合层的失败记忆把它放大到整个渠道**。
+
+**改动**：
+
+| 文件 | 改动 |
+|---|---|
+| `lib/failure-memory.js` | `noteFailure` / `isCoolingDown` 键拼法统一为 `provider\u0000model`（兼容多账号场景）；`applyCooldown` 新增 `memoryByAccount` + `accountIdsOf` 参数，支持「全账号都冷却才折算渠道级」 |
+| `lib/aggregate-adapter.js` | 新增 `failureMemoryByAccount`（键含 accountId）；额度/限流类**优先记账号级**，渠道级只在「无账号信息 / 单账号渠道 / 全部账号都试过」时才记 |
+| `tools/verify/account-cooldown-isolation.mjs` | 新用例：一个号坏不拖累同渠道其它号 / 全坏才折算 / 到期自动恢复 / 单账号渠道记渠道级 |
+
+**行为**：
+- 多账号渠道（如 toter 4 个号）：一个号额度耗尽 → 只冷却这个号，同渠道其它号照常参与下一轮（换号由适配器内部的 `slots(modelId)` 处理）。
+- 单账号渠道：账号态 == 渠道态，记渠道级（向后兼容）。
+- 无账号信息：退回渠道级（向后兼容）。
+
+**注意**：后端 `.js` 改动需重启 DSH App 生效。
+
+
 ## 1.7.19 — 2026-11-29
 
 ### 修：聚合链路的上下文窗口**从来没算过交集**，恒为兜底 200K；用户改的模型参数不生效
