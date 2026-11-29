@@ -3475,9 +3475,12 @@ function accCard(i, a, c, n, realIdx, canMove){
     claimEl.textContent='今日已领取';
     el.querySelector('.kv-clm').textContent='今日已领取（本插件之前没领过，是你在别处已经签过）';
   }else if(a.claimStatus==='inactive'){
+    /* ⚠️ 用后端给的**具体原因**（`claimNote`），不要写死猜测。
+       原本文案是「该账号已停用 / 不在活动范围内」，而 real 原因可能是
+       「免费体验版每月只有两周能领」（2026-11-29 用户报障：某个号就是领不了）。 */
     claimEl.className='acc-claim';
-    claimEl.textContent='无法领取';
-    el.querySelector('.kv-clm').textContent='无法领取（该账号已停用 / 不在活动范围内）';
+    claimEl.textContent='无可领';
+    el.querySelector('.kv-clm').textContent=a.claimNote||'当前没有可领取的积分活动（详见「详情」）';
   }else if(a.claimStatus==='failed'){
     claimEl.className='acc-claim bad';
     claimEl.textContent='领取失败';
@@ -4157,7 +4160,7 @@ if(CHANNELS.length){
 (function(){
   function fm(v){var n=Number(v);return isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:0}):'0';}
   function esc(s){return String(s).replace(/[<>&]/g,function(m){return {'<':'&lt;','>':'&gt;','&':'&amp;'}[m];});}
-  var TONE={ok:['成功','ok'],already:['已签到','skip'],inactive:['停用','skip'],failed:['失败','bad']};
+  var TONE={ok:['成功','ok'],already:['已签到','skip'],inactive:['无可领','skip'],failed:['失败','bad']};
 
   /* 日期键由 __claimCtx 给（那里才有 days）；不给就退回本机今天。 */
   function dayKey(c){
@@ -7343,7 +7346,7 @@ document.addEventListener('DOMContentLoaded', function(){
   /* 页面构建戳：只用于确认「你看到的是哪一版 HTML」。
      用户 2026-11-24 报「自检里没有运行时诊断那一行」，就是因为面板里的 iframe 还在跑旧页面 ——
      有这枚戳就能一眼分辨「功能没做」和「页面没刷」。改 UI 时手动跟着改。 */
-  window.JY_UI_BUILD = '1.7.16';
+  window.JY_UI_BUILD = '1.7.17';
   try{ var bEl=document.getElementById('uiBuild'); if(bEl) bEl.textContent='build '+window.JY_UI_BUILD; }catch(e){}
 
   var RESULT = {};
