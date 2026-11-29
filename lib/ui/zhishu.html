@@ -3024,6 +3024,18 @@ window.mmParams = function(model){
           box.style.display='none';
           toast('已保存 '+mdl+' 的参数');
           renderModelMgr();
+          /* ⚠️⚠️ **必须清掉链路的能力缓存并重画**（用户 2026-11-30 报障）：
+             「改参数后，链路里那个模型的上下文值和整条链路的上下文值都没刷新，
+             重进插件页面才行 —— 说明缓存没清。」
+             `window.CAP[key]` 里缓存了该模型的 `contextWindow`，改参数后必须清掉，
+             否则 `routeCapSummary` / `capChips` 读的还是旧值。
+             同时清 `MM_OVR_LOADING` 标记，让 `render()` 重新拉覆盖表。 */
+          var okey = provider+'/'+mdl;
+          if(window.CAP) delete window.CAP[okey];
+          if(window.CAP_REAL) delete window.CAP_REAL[okey];
+          if(window.CAP_TESTED) delete window.CAP_TESTED[okey];
+          window.MM_OVR_LOADING = false;
+          if(window.__rerenderRoutes) window.__rerenderRoutes();
         })
         .catch(function(e){ toast('保存失败：'+((e&&(e.msg||e.code))||'接口没响应')); });
     });
