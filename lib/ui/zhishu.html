@@ -3190,14 +3190,24 @@ window.fmtResetAt = function(ms){
 };
 
 /** 账号卡详情里的一行：列出**哪些模型**在冷却、各自何时解禁。 */
+/**
+ * 账号展开详情里的**限流详情**：列出具体是哪个模型在限流、几点解禁。
+ *
+ * ⚠️⚠️ **用户 2026-11-30 报障**：「讯飞渠道限流时只限模型，但一个模型限流了它整个账号
+ * 都显示限流。你应该把具体限流的模型写在各账号下面那个限流详情那里，还有时间。」
+ *
+ * `modelRateLimits` 是 `{模型: 解禁毫秒}` 的字典，每个模型独立。原实现只在
+ * `a.st==='warn'` 时才渲染，且标签写「限流原因」（含糊）⇒ 用户点开账号看不到是哪个模型。
+ * ⇒ 改成：**只要有限流标记就显示**（不管 `st` 是什么），标签写「限流详情」，
+ *   每行一个模型 + 解禁时刻。
+ */
 function limitDetailHtml(a){
   var limits = a.modelRateLimits || {};
   var rows = Object.keys(limits)
     .filter(function(m){ return typeof limits[m]==='number' && limits[m] > Date.now(); })
-    .map(function(m){ return m+' · 解禁 '+window.fmtResetAt(limits[m]); });
-  if(!rows.length) rows = ['没有未过期的冷却标记（状态可能刚过期，刷新即可）'];
-  return '<div class="kv"><span>限流原因</span><b class="wrap">'+rows.slice(0,4).join('<br>')
-    +(rows.length>4?('<br>…另有 '+(rows.length-4)+' 个模型'):'')+'</b></div>';
+    .map(function(m){ return '<b>'+m+'</b> · 解禁 '+window.fmtResetAt(limits[m]); });
+  if(!rows.length) return '';  // 没有限流标记就不显示这一行
+  return '<div class="kv"><span>限流详情</span><b class="wrap">'+rows.join('<br>')+'</b></div>';
 }
 
 /**
@@ -3419,7 +3429,7 @@ function accCard(i, a, c, n, realIdx, canMove){
     +'<div class="bkt" data-bkt></div>'
     +'<div class="kv"><span>有效期</span><b class="kv-exp"></b></div>'
     +'<div class="kv"><span>今日已领额度</span><b class="kv-clm wrap"></b></div>'
-    +(a.st==='warn'?limitDetailHtml(a):'')
+    +limitDetailHtml(a)
     +(a.st==='off'?'<div class="kv"><span>停用</span><b>手动禁用 · 不连接 · 不参与选号</b></div>'
       :(a.bench?'<div class="kv"><span>选号</span><b>临时移出选号 · 仍可领取</b></div>':''))
     +(a.st==='err'?'<div class="kv"><span>不可用原因</span><b class="wrap" style="color:var(--bad)">'+((a.reason&&a.reason.msg)||'账号不可用，原因未上报')+'</b></div>'
