@@ -4535,6 +4535,20 @@ if(CHANNELS.length){
      */
     if(pickerOpen()){ pendingRender=true; return; }
     pendingRender=false;
+    /* 链路整体能力汇总（routeCapSummary）依赖 window.CAP / window.CAP_TESTED，
+       而这两个缓存只在「展开链路时懒探」填充。若用户改了成员（增删/换模型），
+       汇总必须跟着变 —— 故这里对**所有展开的链路**补探缺失的步骤。
+       ⚠️ 只补探未探过的（`probeRoute` 内部有 `CAP_BUSY` 去重），不会重复发请求。 */
+    if(window.probeRoute && !window.__CAP_PROBING){
+      ROUTES.forEach(function(r){
+        if(!r.steps || !r.steps.length) return;
+        var key=r.id||r.name;
+        if(!window.ROUTE_OPEN || !window.ROUTE_OPEN[key]) return;
+        var todo=r.steps.filter(function(st){ var k=st.ch+'/'+st.m; return !window.CAP || !window.CAP[k]; });
+        if(!todo.length) return;
+        window.probeRoute(todo, function(){ if(window.__rerenderRoutes) window.__rerenderRoutes(); });
+      });
+    }
     /* 链路成员要显示「窗口 ·改」标记，就得知道用户改过哪些参数。
        ⚠️ 只补一次（`MM_OVR_LOADING`）：`render()` 会被频繁调用，每次都发请求
        等于给面板加一层无谓往返；回调里再画一遍把标记补上。 */
@@ -4588,7 +4602,12 @@ if(CHANNELS.length){
           +' onchange="window.toggleRoute('+ci+')"><i></i></label>'
         +'<span class="material-icons rt-chev" style="flex:none;color:var(--txt-3);transition:transform .2s;'
           +(rOpen?'':'transform:rotate(-90deg)')+'">expand_more</span>'
-        +'</div><div class="rt-steps"'+(rOpen?'':' style="display:none"')+'>';
+        +'</div>'
+        /* ⚠️ 链路整体能力汇总（用户 2026-11-30 要求）：在链路卡片上显示「这条链路整体
+           能干什么」——识图 / 可调思考 / 上下文交集。必须**跟随成员变化**（成员增删、
+           能力重测、参数修改后都要更新），不能是一次性静态值。 */
+        +'<div class="rt-cap">'+routeCapSummary(r)+'</div>'
+        +'<div class="rt-steps"'+(rOpen?'':' style="display:none"')+'>';
       if(!r.steps.length){
         h+='<div class="rt-empty">这条链路还没有模型，点下面「加一步」放模型进来</div>';
       }
@@ -4948,6 +4967,55 @@ if(CHANNELS.length){
    * @param key 该成员的 `渠道/模型` 键（用于查用户是否手动改过参数）。
    *   ⚠️ 必传：窗口标签要区分「目录值」与「用户改的值」，否则用户无法确认自己填的生效了没有。
    */
+  /**
+   * 链路整体能力汇总：识图 / 可调思考 / 上下文交集。
+   *
+   * ## 判定规则（与后端 `contextWindowFor` / `capabilityOf` 对齐）
+   *
+   * - **识图**：所有成员**都**支持才显示「可识图」；有一个不支持就不行（交集）。
+   *   实测数据优先（`CAP_TESTED`），其次目录值（`CAP`）。
+   * - **可调思考**：所有成员**都有**档位表才显示「可调思考」；有一个没有就不行（交集）。
+   *   实测数据优先（`CAP_TESTED.reasoning.status === true`），其次目录值（`cap.efforts.length > 0`）。
+   * - **上下文交集**：取所有成员窗口的**最小值**（与后端 `contextWindowFor` 同口径）。
+   *   只算**已声明**的窗口；未声明的不参与取小（与后端一致）。
+   *   跟随变化：成员增删 / 参数修改后 `render()` 会重算（`cap` 从 `window.CAP` 现读）。
+   *
+   * ## 为什么不用后端接口
+   *
+   * 后端的 `contextWindowFor` 是聚合模型**对外声明**的值（含兜底 200K），
+   * 而这里要显示的是「链路成员的真实交集」——两者含义不同（后者更严格）。
+   * 前端现算成本极低（7 个成员、纯本地查表），不需要额外接口。
+   */
+  function routeCapSummary(r){
+    if(!r.steps || r.steps.length === 0) return '';
+    var imageAll = true, reasoningAll = true, minWindow = null;
+    var imageKnown = false, reasoningKnown = false;
+    r.steps.forEach(function(st){
+      var key = st.ch+'/'+st.m;
+      var cap = (window.CAP && window.CAP[key]) || null;
+      var tested = (window.CAP_TESTED && window.CAP_TESTED[key]) || null;
+      // 识图：实测优先，其次目录值。
+      var img = null;
+      if(tested && tested.image && tested.image.status !== undefined) img = tested.image.status === true;
+      else if(cap && cap.resolved !== false && cap.image !== undefined) img = cap.image === true;
+      if(img !== null){ imageKnown = true; if(!img) imageAll = false; }
+      // 可调思考：实测优先，其次目录值。
+      var th = null;
+      if(tested && tested.reasoning && tested.reasoning.status !== undefined) th = tested.reasoning.status === true;
+      else if(cap && cap.resolved !== false && Array.isArray(cap.efforts)) th = cap.efforts.length > 0;
+      if(th !== null){ reasoningKnown = true; if(!th) reasoningAll = false; }
+      // 上下文窗口交集：取所有已声明窗口的最小值。
+      if(cap && cap.contextWindow){
+        if(minWindow === null || cap.contextWindow < minWindow) minWindow = cap.contextWindow;
+      }
+    });
+    var out = '';
+    if(imageKnown && imageAll) out += '<i class="capb">可识图</i>';
+    if(reasoningKnown && reasoningAll) out += '<i class="capb">可调思考</i>';
+    if(minWindow !== null) out += '<i class="capx">'+Math.round(minWindow/1000)+'k 上下文（交集）</i>';
+    if(!out) out += '<i class="capx">能力待测</i>';
+    return out;
+  }
   function capChips(cap, real, tested, key){
     var out='';
     if(tested){
