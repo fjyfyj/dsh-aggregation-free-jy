@@ -57,6 +57,9 @@ case "$oout" in PASS*) say "override-invalidation.mjs（参数→缓存联动）
 # 多账号冷却隔离（一个号坏不拖累同渠道其它号）。
 aout2=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/account-cooldown-isolation.mjs 2>&1 | tail -1)
 case "$aout2" in PASS*) say "account-cooldown-isolation.mjs（多账号冷却隔离）" "✓";; *) say "account-cooldown-isolation.mjs（多账号冷却隔离）" "✗ $aout2"; fail=1;; esac
+# 路由链路轮转（round-robin / fallback）。
+rout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/round-robin.mjs 2>&1 | tail -1)
+case "$rout" in PASS*) say "round-robin.mjs（轮转策略）" "✓";; *) say "round-robin.mjs（轮转策略）" "✗ $rout"; fail=1;; esac
 # 目录缓存：适配器继承 LlmAdapter，同样要在隔离根下跑。
 cout2=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/catalog-cache.mjs 2>&1 | tail -1)
 case "$cout2" in PASS*) say "catalog-cache.mjs（目录缓存）" "✓";; *) say "catalog-cache.mjs（目录缓存）" "✗ $cout2"; fail=1;; esac

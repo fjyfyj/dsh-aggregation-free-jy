@@ -1,5 +1,56 @@
 # 变更记录
 
+## 1.7.29 — 2026-11-30
+
+### 修：路由链路巡查发现的 5 项问题全修
+
+**巡查背景**：用户要求「再巡查一下路由链路那一块有什么问题」，逐项排查后发现 5 项。
+
+### 1. 账号级冷却未生效（1.7.20 修复实际未生效）
+
+**问题**：1.7.20 引入的 `target.singleAccount` 与 `failure._accountId` **从未被适配器设置**，
+旧逻辑恒走「无账号信息 ⇒ 记渠道级」分支 ⇒ 多账号渠道一个号失败仍把整个渠道记 60 分钟冷却。
+
+**修复**：改为在 `dispatch` 里**直接查询账号池**判断「是否所有账号都坏」——
+适配器已明确说「所有账号均不可用」或 `getAvailableAccount` 返回 `null` 时才记渠道级冷却。
+多账号渠道一个号失败不会拖累整个渠道。
+
+### 2. `strategy` / `stickyLimit` 在派发中未使用
+
+**问题**：`strategy`（`fallback` / `round-robin`）与 `stickyLimit` 此前只存进 combo 配置与指纹，
+`dispatch` 从未读取 ⇒ 用户设置的轮转策略实际不生效。
+
+**修复**：实现 `round-robin` 轮转——按 `stickyLimit` 粘住同一候选，达到次数后轮转到下一个。
+`fallback` 策略行为与改前逐字节一致。
+
+### 3. `imageTargets` 不跟随变化
+
+**问题**：`prepareCall` 时一次性算出 `imageTargets` 并固化在闭包里，整个流生命周期内不再重算。
+
+**修复**：改为在 `stream` 闭包里**每次带图时重新过滤**，成本极低（纯本地 filter）。
+
+### 4. `capabilityCache` 无 TTL
+
+**问题**：`capabilityCache` 只在 `refreshCatalog` 与 `syncOverridesRevision` 时清空，
+没有 TTL ⇒ 上游能力变化后一直用旧值，且完全静默。
+
+**修复**：新增 `AGGREGATE_CAPABILITY_TTL_MS`（30 分钟），缓存值改为 `{at, value}`，
+读取时检查 TTL，到期即删并重探。
+
+### 5. `expiryProbe` 探测键不匹配（已核实无需改）
+
+**核实结论**：`availableByModel` 已用候选的 `realId` 填补这个缺口，
+`expiryProbe` 是渠道级缓存（用于排序），设计正确。**无需改代码**。
+
+**改动文件**：`lib/aggregate-adapter.js`、`lib/aggregate-expiry.js`、`lib/failure-memory.js`
+
+**新增用例**：`tools/verify/round-robin.mjs`（轮转策略）、`account-cooldown-isolation.mjs`（多账号冷却隔离）
+
+**回归**：15 项全绿，apply 指纹仍 `cbc27f6b3ecaad31`。
+
+**注意**：后端 `.js` 改动需重启 DSH App 生效。
+
+
 ## 1.7.28 — 2026-11-30
 
 ### 修：`claimNote` 映射层丢失，领取原因的兜底文案永远覆盖真实提示

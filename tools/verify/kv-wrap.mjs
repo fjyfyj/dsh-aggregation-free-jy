@@ -32,7 +32,7 @@ const html = raw.replace(/\/\*[\s\S]*?\*\//g, '');
     const rows = [
         ['今日已领额度', 'kv-clm'],
         ['不可用原因', null],
-        ['限流原因', null],
+        ['限流详情', null],
     ];
     for (const [label] of rows) {
         const re = new RegExp(`<span>${label}</span><b class="([^"]*)"`);
