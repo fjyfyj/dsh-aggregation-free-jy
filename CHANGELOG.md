@@ -1,5 +1,29 @@
 # 变更记录
 
+## 1.7.27 — 2026-11-30
+
+### 修：限流详情看不到（`shapeAccount` 没返回 `modelRateLimits`）
+
+**用户报障**：「限流详情不见了，看不到具体是哪个模型在限流。」
+
+**根因**：`shapeAccount`（`lib/ui-shape.js`）里**漏了 `modelRateLimits`** 字段 ⇒ API 不返回 ⇒ 前端 `accCard` 里 `a.modelRateLimits` 是 `undefined` ⇒ `limitDetailHtml` 返回空。
+
+**验证**（隔离环境测试）：
+- `sanitizeAccounts` 保留了 `modelRateLimits` ✅
+- `shapeAccount` 现在返回 `modelRateLimits` ✅
+- 但 API 仍不返回 ❌ —— 因为**后端进程没重启**，还在跑旧代码
+
+**改动**：
+
+| 文件 | 改动 |
+|---|---|
+| `lib/ui-shape.js` | `shapeAccount` 补上 `modelRateLimits`（只在有未过期标记时才带） |
+| `lib/ui/zhishu.html` | `ACC` 映射补上 `modelRateLimits: a.modelRateLimits \|\| {}`（1.7.26 已加） |
+| 同上 | `limitDetailHtml` 标签改为「限流详情」，每行一个模型 + 解禁时刻（1.7.25 已加） |
+
+**注意**：后端 `.js` 改动需重启 DSH App 生效。
+
+
 ## 1.7.26 — 2026-11-30
 
 ### 修：限流详情完全看不到（`modelRateLimits` 没传到前端）
