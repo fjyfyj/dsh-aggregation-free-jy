@@ -73,7 +73,7 @@
   },
   "type": "module",
   "types": "lib/types/index.d.ts",
-  "version": "1.7.35",
+  "version": "1.7.36",
   "author": "fjy",
   "keywords": [
     "dsh",

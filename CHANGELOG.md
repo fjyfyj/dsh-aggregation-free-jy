@@ -1,5 +1,50 @@
 # 变更记录
 
+## 1.7.36 — 2026-12-01
+
+### 修：小力孩「没贴 apiKey」的账号被静默剔出候选池 ⇒ 池里只剩坏号、一直报错不换号
+
+**用户报障**：
+> 「那还用啥 key 呀？那直接就登录直接用了呀，还拿啥 key 呀？这不麻烦吗？改了，修了！」
+> 以及「第一个账号额度还在，却不切到第二个账号，一直报错；在插件里改顺序也没用」。
+
+**根因**：`slots()` 里 `apiKey === ''` 就 `return undefined` ⇒ **该账号被静默剔出候选池**。
+而新建账号时 apiKey 本来就是空的（`xlh-auth.ts`：「apiKey 留空，用户之后粘贴」）
+⇒ 这批账号**全部隐形**：面板显示「可用」，实际永不参与派发。
+
+**实测（真实凭据，2026-12-01）**：
+
+| 账号 | 额度 | apiKey | 改前 | 改后 |
+|---|---|---|---|---|
+| 18089825150 | 500 万（满） | **空** | 被剔出池 | 登录拿 token，正常推理 |
+| 18089828280 | 剩 10.5 万 | 有 | 池里只有它 ⇒ 一直报错 | 正常换号 |
+
+⇒ 池里只有额度快用完的号 ⇒ 不换号、一直报错；**在插件里改顺序也没用**
+（满额度那个号压根不在池里）。
+
+**关键发现**：上游**登录态 token 也能推理**（实测：拿 `/api/user/login` 下发的 token
+当 `Bearer` 调 `/v1/chat/completions` ⇒ HTTP 200，模型真实回答「成功」）
+⇒ 用户**不需要**去网站手动贴 apiKey。
+
+**改动**：
+
+| 文件 | 改动 |
+|---|---|
+| `lib/xlh-credits.js` | 新增 `xlhLoginToken()`：按需登录拿 token（10 分钟缓存，键 = username）；`forgetXlhToken()`：401 时清缓存自愈；`clearXlhTokenCache()` 供测试 |
+| `lib/index.js` | `slots()`：apiKey 有就用；**没有就用登录态 token 兜底**（登录失败才返回 `undefined`） |
+| `lib/xlh-adapter.js` | 收到 401 时 `forgetXlhToken(username)` ⇒ 下次重新登录（否则坏 token 被缓存 10 分钟） |
+
+**其它渠道复查**：**只有小力孩是特例** —— toter 的 apiKey 是登录时从 `/me` 接口自动下发的，
+其余渠道（buddy/qoder/trae/loomy/lobsterai/minimax/autoclaw/astudio/magicrew…）都用
+`access_token`（登录态自动有）。故本次**不搞特殊、不改其它渠道**。
+
+**新增用例**：`tools/verify/xlh-token-fallback.mjs`（空 key 拿 token / 有缓存 / 401 自愈 / 登录失败不静默 / 空 key 不再被剔出池）
+
+**回归**：19 项全绿，apply 指纹仍 `cbc27f6b3ecaad31`。
+
+**注意**：后端 `.js` 改动需重启 DSH App 生效。
+
+
 ## 1.7.35 — 2026-11-30
 
 ### 调整：首屏余额补拉从「最多 3 次」改为「只 1 次」
