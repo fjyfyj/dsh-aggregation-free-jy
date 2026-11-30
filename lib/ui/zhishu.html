@@ -7901,6 +7901,54 @@ document.addEventListener('DOMContentLoaded', function(){
     }).catch(function(){});
   };
 
+  /**
+   * 首屏余额兜底重拉（用户 2026-11-30 报障）。
+   *
+   * ## 现象
+   * 重启后或很久没开插件，进页面时**各渠道积分显示「—」**，点一下刷新按钮就正常；
+   * 而总览的「总积分」是对的。
+   *
+   * ## 根因
+   * 后端 `GET /channels` 里，每个账号的余额刷新是 **fire-and-forget**
+   * （`refreshAccountBalance()` 内部 `void readAccountBalance(...)`，不 await），
+   * 紧随其后的 `balanceOfAccount(entry)` 读的是**内存缓存** ⇒ 首次请求必然读到空
+   * ⇒ 账号 `pts: 0` ⇒ 渠道级 `pts` 求和也是 0 ⇒ 前端 `pts ? … : '—'` 渲染成「—」。
+   * 而总积分走 `/stats/overview`，那份有**持久化快照**兜底，所以它有值。
+   *
+   * ## 修法
+   * 首屏渲染完之后，若存在「**有账号但积分为 0**」的渠道，就**延时重拉一次**骨架
+   * （`/channels/skeleton`，轻量、不带目录）。余额到了自动补上，不必用户手点刷新。
+   *
+   * ⚠️ 最多重试 3 次（间隔 1.8 秒）即停：有账号但积分为 0 也可能是**真的 0**
+   *    （额度已烧完），无限轮询会白白打上游。
+   * ⚠️ 只在「首屏加载完成」时启动一次，不挂在 `applyChannels` 里（否则重拉本身
+   *    又触发检查，形成自激）。
+   * ⚠️ 重拉失败静默（用户仍可手动刷新），不弹错——它不是主路径。
+   */
+  window.__scheduleBalanceRetry = function(attempt){
+    var n = attempt || 0;
+    if(n >= 3) return;
+    var list = window.CHANNELS || [];
+    var need = false;
+    for(var i=0;i<list.length;i++){
+      var c = list[i];
+      var accs = (window.ACC && window.ACC[c.id]) || [];
+      /* 只对「有账号、但积分为 0」的渠道重拉；没账号的渠道本来就不该有积分。 */
+      if(accs.length > 0 && !(Number(c.pts) > 0)){ need = true; break; }
+    }
+    if(!need) return;
+    setTimeout(function(){
+      if(!(window.DSH_API && window.DSH_API.base)) return;
+      window.dshCall('/channels/skeleton').then(function(r){
+        var arr = (r && r.channels) || (Array.isArray(r) ? r : []) || [];
+        /* ⚠️ `applyChannels` 自带完整重绘（renderTabs / renderChannelCard /
+           renderAccounts / __rerenderRoutes），故这里不必再手动 render。 */
+        if(arr.length && window.applyChannels) window.applyChannels(arr);
+        window.__scheduleBalanceRetry(n + 1);
+      }).catch(function(){ /* 重拉失败就算了，用户可手动刷新 */ });
+    }, 1800);
+  };
+
   window.bootLive = function(fresh){
     var fails=[], done={};
     function fail(k, e){ fails.push(k+((e&&e.code)?('·'+e.code):'')); }
@@ -8051,6 +8099,9 @@ document.addEventListener('DOMContentLoaded', function(){
       }).catch(function(){ });
 
     return Promise.all([t1,t2,t3,t4,t5]).then(function(){
+      /* ⚠️ 首屏拉完之后补一次余额：后端余额刷新是异步的，首次请求常常读到空值
+         ⇒ 渠道积分显示「—」（用户 2026-11-30 报障）。见 `__scheduleBalanceRetry`。 */
+      if(window.__scheduleBalanceRetry) window.__scheduleBalanceRetry(0);
       if(!fails.length) setBar('ok','已连接 · 主卡 渠道 链路','自检 ›');
       else setBar(fails.length>1?'bad':'warn','部分模块失败：'+fails.join(' / '),'自检 ›');
       return fails;
