@@ -66,7 +66,9 @@ const okTurn = (t) => [
     //    （前面第 5 条用 `messages: []`，所以那边是 2 条 —— 不是矛盾，是输入不同。）
     assert.equal(second.length, 3, '续写请求应为 原消息 + assistant 草稿 + user 指令');
     assert.equal(second[1].role, 'assistant');
-    assert.equal(second[1].content, '前半段的答案。', '草稿必须是上一候选真正吐出的正文');
+    // 草稿用 OpenAI 兼容格式：content 是字符串（正文），reasoning_content 是独立字段。
+    assert.equal(typeof second[1].content, 'string', '草稿正文必须是字符串');
+    assert.equal(second[1].content, '前半段的答案。', '草稿正文必须是上一候选真正吐出的内容');
     assert.equal(second[2].role, 'user');
     assert.match(second[2].content, /接着|往下写/, '必须给新模型「接着写」的明确指令');
     const allText = chunks.filter((c) => c.type === 'text-delta').map((c) => c.text).join('');
@@ -114,9 +116,70 @@ const okTurn = (t) => [
     await drain(adapter.dispatch([target('a', 'm1'), target('b', 'm2')], { messages: [] }, 'combo:x'));
     // ⚠️ 草稿是 messages[1]（assistant），messages[2] 才是那条「接着写」指令。
     // ⚠️ 本用例输入 `messages: []` ⇒ 草稿落在下标 0，指令在下标 1。
+    // 草稿用 OpenAI 兼容格式：content 是字符串。
     const draftText = seen[1].messages[0].content;
+    assert.equal(typeof draftText, 'string');
     assert.match(draftText, /TAILMARK$/, '超长草稿必须保留贴近断点的尾部');
     assert.ok(draftText.length <= 60_000, '草稿不得超过上限');
+}
+
+// 6) 思考块（reasoning-delta）必须被收进草稿，跨渠道搬运。
+{
+    const seen = [];
+    const reasoningTurn = [
+        { type: 'reasoning-delta', index: 0, text: '用户在问鲸鱼，我应该介绍它们的特征。' },
+        { type: 'text-delta', index: 1, text: '鲸鱼是' },
+        { type: 'block-end', index: 1 },
+        { type: 'finish', reason: { kind: 'error', failure: { message: 'down', code: 'TRANSPORT' } } },
+    ];
+    const { adapter } = makeAdapter({
+        'a/m1': reasoningTurn,
+        'b/m2': okTurn('海洋中的大型哺乳动物。'),
+    }, seen);
+    await drain(adapter.dispatch([target('a', 'm1'), target('b', 'm2')], { messages: [] }, 'combo:x'));
+    // 草稿用 OpenAI 兼容格式：content 是字符串（正文），reasoning_content 是独立字段（思考）。
+    const draftMsg = seen[1].messages[0];
+    assert.equal(typeof draftMsg.content, 'string');
+    assert.equal(draftMsg.content, '鲸鱼是');
+    assert.equal(draftMsg.reasoning_content, '用户在问鲸鱼，我应该介绍它们的特征。', '思考内容必须放在 reasoning_content 字段');
+}
+
+// 7) 只有思考、没有正文 ⇒ 也应续写（思考本身就是有价值的中间产物）。
+{
+    const seen = [];
+    const onlyReasoning = [
+        { type: 'reasoning-delta', index: 0, text: '让我想想怎么回答。' },
+        { type: 'finish', reason: { kind: 'error', failure: { message: 'down', code: 'TRANSPORT' } } },
+    ];
+    const { adapter, calls } = makeAdapter({
+        'a/m1': onlyReasoning,
+        'b/m2': okTurn('答案是42。'),
+    }, seen);
+    await drain(adapter.dispatch([target('a', 'm1'), target('b', 'm2')], { messages: [] }, 'combo:x'));
+    assert.deepEqual(calls, ['a/m1', 'b/m2'], '只有思考没有正文也应续写');
+    // 草稿用 OpenAI 兼容格式：只有思考、没有正文时 content 为空字符串，reasoning_content 有值。
+    const draftMsg = seen[1].messages[0];
+    assert.equal(draftMsg.content, '');
+    assert.equal(draftMsg.reasoning_content, '让我想想怎么回答。');
+}
+
+// 8) 开过 tool-call 块 ⇒ 不续写（工具调用跨模型搬会被重复执行）。
+{
+    const seen = [];
+    const withToolCall = [
+        { type: 'text-delta', index: 0, text: '让我查一下。' },
+        { type: 'block-start', index: 1, blockType: 'tool-call' },
+        { type: 'tool-call-delta', index: 1, id: 'call-1', name: 'search', argumentsDelta: '{"q":"whale"}' },
+        { type: 'finish', reason: { kind: 'error', failure: { message: 'down', code: 'TRANSPORT' } } },
+    ];
+    const { adapter, calls } = makeAdapter({
+        'a/m1': withToolCall,
+        'b/m2': okTurn('不该出现'),
+    }, seen);
+    await assert.rejects(
+        drain(adapter.dispatch([target('a', 'm1'), target('b', 'm2')], { messages: [] }, 'combo:x')),
+    );
+    assert.deepEqual(calls, ['a/m1'], '开过工具调用块时绝不切换');
 }
 
 console.log('continuation-failover ✓');

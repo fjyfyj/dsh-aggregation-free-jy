@@ -1,5 +1,33 @@
 # 变更记录
 
+## 1.7.41 — 2026-12-01
+
+### 修：续写改道支持**思考块跨渠道搬运**（顺着上一个模型的思路继续）
+
+**用户要求**：
+> 「输出了那些思考，不完整的或者完整的，他可以参考，然后接着继续接下来的行动。
+> 调用了工具，他也不是继续调用下去，而是说重新再调用一次这个工具，或者说按照他的思考再继续调用工具。」
+
+**根因**：1.7.37 的续写改道只搬正文（`text-delta`），思考块（`reasoning-delta`）被丢弃。
+用户实测发现「顺着上一个模型的思考继续往下」是真实需求 —— 新模型看着上一家的思路，
+能接着做判断，而不是从零开始。
+
+**修法**：
+- 收草稿时同时累积 `reasoning-delta`（思考）与 `text-delta`（正文）；
+- 草稿消息改用 **OpenAI 兼容格式**：`content` 是字符串（正文），`reasoning_content` 是独立字段（思考）。
+  实测网关只认这个格式（DSH ContentBlock 数组会被网关拒绝「unsupported part」）；
+- 适配器收到后，`serializeMessages` 会把 `reasoning_content` 保留在 wire 消息里，
+  上游（raccoon / xlh / loomy / toter / modelscope / qoder / trae 等 OpenAI 兼容端点）就能读到；
+- **工具调用仍然不搬**（`tool-call` 块触发即退回原行为），与 DSH 自己的
+  `BlockAssembler.interruptedBlocks()` 口径一致：「中断发生在派发之前，留一个工具调用就得伪造结果」。
+
+**实测（真实上游，2026-12-01）**：
+- xlh：2.1 秒，`finish=stop`，续写干净（无重复、无从头再来）；
+- raccoon：3.6 秒，`finish=stop`，续写干净，且新思考明确说「continue from previous assistant content」。
+
+**用例**：`continuation-failover.mjs` 新增 3 条（思考块收进草稿 / 只有思考也续写 / 工具调用块不续写），
+已接入 `regress.sh`。回归 21 组全绿。
+
 ## 1.7.40 — 2026-12-01
 
 ### 修：严格手动顺序的说明文字被截断（「显示的小字节断了」）
