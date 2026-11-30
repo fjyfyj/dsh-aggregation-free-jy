@@ -1,5 +1,34 @@
 # 变更记录
 
+## 1.7.30 — 2026-11-30
+
+### 加：链路「只用临期额度」开关（临期烧完弹提醒，不动永久额度）
+
+**用户需求**：「先用临期，临期用完切换渠道，全部临期用完再按顺序用永久。但我要一个只用临期的按钮，用完弹提醒。」
+
+**背景**：默认行为（`order=expiry` + `strategy=fallback`）是「临期优先，全烧完后**回落永久**」。
+`NEVER`（无临期额度）的候选在 `rankCandidates` 里**只排最后、仍可当选**。
+用户要的是「临期烧完就停」。
+
+**改动**：
+
+| 文件 | 改动 |
+|---|---|
+| `lib/combo-store.js` | combo 定义新增 `expiryOnly` 字段（默认 `false`，归一化时只认真正的布尔） |
+| `lib/aggregate-adapter.js` | `candidatesFor`：`expiryOnly=true` 时剔除 `expiry === NEVER` 的候选；`describeCatalog` 带出新字段 |
+| 同上 | 临期全烧完时 `prepareCall` 抛 `QUOTA_EXCEEDED`，文案明确说「临期额度已全部用完」并指向该开关 |
+| `lib/index.js` | `/routes` 列表返回 `expiryOnly`；创建默认 `false`；`PATCH` 支持该字段 |
+| `lib/ui/zhishu.html` | 链路操作区新增「只用临期 / 含永久」开关；`__feedRoutes` 映射新字段 |
+| `tools/verify/expiry-only.mjs` | 新用例：默认保留永久 / 开启后剔除女性 / 烧完报明确原因 / 默认文案不变 |
+
+**行为**：
+- **关（默认）**：先用临期，临期全烧完后回落永久额度（与改前一致）。
+- **开**：只用临期；烧完发请求会报「临期额度已全部用完」（`QUOTA_EXCEEDED`），
+  不再偷偷花永久额度。要动永久时手动关掉开关。
+
+**注意**：后端 `.js` 改动需重启 DSH App 生效。
+
+
 ## 1.7.29 — 2026-11-30
 
 ### 修：路由链路巡查发现的 5 项问题全修

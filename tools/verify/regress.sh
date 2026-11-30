@@ -57,6 +57,9 @@ case "$oout" in PASS*) say "override-invalidation.mjs（参数→缓存联动）
 # 多账号冷却隔离（一个号坏不拖累同渠道其它号）。
 aout2=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/account-cooldown-isolation.mjs 2>&1 | tail -1)
 case "$aout2" in PASS*) say "account-cooldown-isolation.mjs（多账号冷却隔离）" "✓";; *) say "account-cooldown-isolation.mjs（多账号冷却隔离）" "✗ $aout2"; fail=1;; esac
+# 「只用临期额度」开关。
+expr=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/expiry-only.mjs 2>&1 | tail -1)
+case "$expr" in PASS*) say "expiry-only.mjs（只用临期）" "✓";; *) say "expiry-only.mjs（只用临期）" "✗ $expr"; fail=1;; esac
 # 路由链路轮转（round-robin / fallback）。
 rout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/round-robin.mjs 2>&1 | tail -1)
 case "$rout" in PASS*) say "round-robin.mjs（轮转策略）" "✓";; *) say "round-robin.mjs（轮转策略）" "✗ $rout"; fail=1;; esac

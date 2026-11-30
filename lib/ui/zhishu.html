@@ -4691,6 +4691,12 @@ if(CHANNELS.length){
         +'<span class="rt-act" onclick="window.toggleRouteOrder('+ci+')">'
           +'<span class="material-icons">'+(r.order==='expiry'?'bolt':'format_list_numbered')+'</span>'
           +(r.order==='expiry'?'快过期优先':'按顺序')+'</span>'
+        /* ⚠️ 「只用临期额度」开关：开着时高亮，让用户一眼看出「这条链路不会动永久额度」。
+           关着时不显眼（默认状态），避免误以为已经开了。 */
+        +'<span class="rt-act'+(r.expiryOnly?' warn':'')+'" onclick="window.toggleRouteExpiryOnly('+ci+')" '
+          +'title="开启后只烧临期额度，烧完弹提醒，不用永久额度">'
+          +'<span class="material-icons">'+(r.expiryOnly?'hourglass_bottom':'hourglass_empty')+'</span>'
+          +(r.expiryOnly?'只用临期':'含永久')+'</span>'
         +'<span class="rt-act" onclick="window.probeRouteNow('+ci+')">'
           +'<span class="material-icons">fact_check</span>重测能力</span>'
         +(window.__rtActBtn?window.__rtActBtn(ci,r,'probeRealNow','science','真测连通','real'):'')
@@ -4787,6 +4793,9 @@ if(CHANNELS.length){
       ROUTES.push({id:r.id, name:r.name, on:!!r.on,
         /* order：manual = 严格按你排的顺序；expiry = 按临期优先（快过期先烧） */
         order:(r.order==='expiry'?'expiry':'manual'),
+        /* ⚠️ 「只用临期额度」开关（用户 2026-11-30 要求）：
+           true ⇒ 临期烧完就停，不用永久额度；false（默认）⇒ 临期用完回落永久。 */
+        expiryOnly: r.expiryOnly === true,
         steps:(r.steps||[]).map(function(st){ return {ch:st.ch, m:st.m}; })});
     });
     if(builtin && typeof builtin==='object') window.LUCKY_ON = builtin.on === true;
@@ -5124,6 +5133,29 @@ if(CHANNELS.length){
     toast(next==='expiry'
       ? '「'+r.name+'」改为：自动挑快过期的先用'
       : '「'+r.name+'」改为：严格按你排的顺序');
+  };
+
+  /**
+   * 单条链路的「**只用临期额度**」开关（用户 2026-11-30 要求）。
+   *
+   * - 关（默认）：先用临期，临期全烧完后回落到永久额度。
+   * - 开：临期烧完就停，**不用永久额度**；烧完时发请求会明确报
+   *   「临期额度已全部用完」，而不是偷偷花永久。
+   *
+   * ⚠️ 这是**用户的钱**：默认必须关（保持既有行为），只有用户主动点开才生效。
+   *   反过来（默认开）会让「额度突然用不完」变成默认行为，属静默改变语义。
+   */
+  window.toggleRouteExpiryOnly=function(ci){
+    var r=ROUTES[ci]; if(!r) return;
+    if(!(window.API_LIVE && window.API_LIVE())){ toast('未接接口，改不了'); return; }
+    if(!r.id){ toast('先把这条链路保存一次再切'); return; }
+    var next = r.expiryOnly !== true;
+    r.expiryOnly = next;
+    render();
+    window.__routesSave(ci, {expiryOnly: next});
+    toast(next
+      ? '「'+r.name+'」改为：只烧临期额度（烧完会提醒，不动永久额度）'
+      : '「'+r.name+'」改为：临期用完可回落永久额度');
   };
 
   /* 内置「幸运儿」链路的开关：真调后端切 aggregate 选号口径（expiry ↔ manual） */
