@@ -51,6 +51,9 @@ case "$eout" in PASS*) say "probe-ndjson-e2e.mjs（真实网关）" "✓";; *) s
 # 聚合派发：要解析 @deepseek-ai/dsh-llm（LlmError），同样在隔离根下跑。
 aout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/aggregate-dispatch.mjs 2>&1 | tail -1)
 case "$aout" in PASS*) say "aggregate-dispatch.mjs（聚合派发）" "✓";; *) say "aggregate-dispatch.mjs（聚合派发）" "✗ $aout"; fail=1;; esac
+# 零输出改道：上游 finish=length + 正文空 ⇒ 换下一候选（而不是给用户空回复）。
+zout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/zero-output-failover.mjs 2>&1 | tail -1)
+case "$zout" in *✓*) say "zero-output-failover.mjs（零输出改道）" "✓";; *) say "zero-output-failover.mjs（零输出改道）" "✗ $zout"; fail=1;; esac
 # 模型参数覆盖 → 聚合派生缓存联动（改参数后窗口交集必须重算）。
 oout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/override-invalidation.mjs 2>&1 | tail -1)
 case "$oout" in PASS*) say "override-invalidation.mjs（参数→缓存联动）" "✓";; *) say "override-invalidation.mjs（参数→缓存联动）" "✗ $oout"; fail=1;; esac

@@ -1,5 +1,37 @@
 # 变更记录
 
+## 1.7.37 — 2026-12-01
+
+### 修：上游「收下请求却零输出」时聚合链路不换候选，用户只看到一条空回复
+
+**用户报障**：
+> 「aggregate:「combo:deepseek-4-1-flash」当前没有任何可用候选」——「它是真的全部模型都用不了吗？不应该呀。」
+
+**根因**（两条叠加，都静默）：
+
+1. **推理型模型把 `max_tokens` 吃光**：DeepSeek 4.1 Flash 等模型的**思考 token 与正文共用**同一个
+   `max_tokens` 预算。预算不足时上游回 `finish_reason=length` + **正文零字**，适配器映射成
+   `max-tokens` 终止帧。
+2. **聚合对这类失败毫无反应**：`finish` 帧既不抛错（`catch` 里的失败切换永不触发），又被
+   `isVisibleContent` 算作「已产出」⇒ 置 `emitted` 并 `yield` 出去、生成器 `return` ⇒
+   **顺位候选一次都没试**。链路上 7 个成员其实全都活着。
+
+**修法**：把仓库既有的 `zero-output-guard.js` 接进聚合适配器（此前**只**接进了 `auto-adapter.js`）：
+
+- 每个候选独立累积 `probe`（`noteChunk`），终止帧处用 `isZeroOutputWallHit` 判定
+  （四条同时成立：`max-tokens`、零可见输出、无 error 帧、无 aborted 帧）；
+- 命中 ⇒ 抛 `EMPTY_RESPONSE` 走既有失败切换，**改道下一候选**；
+- 命中 ⇒ 记**目标级冷却 10 分钟**（`noteZeroOutputHit`，与账号级 `failureMemory` 分开：
+  越墙换账号无用、换目标才有用）；
+- 冷却中的候选在 `availableByModel` 与最终候选序两处被剔除；
+- 全链路成员都在冷却时，报错改口为「候选刚才都收下请求却零输出…冷却 10 分钟后自动恢复」，
+  不再谎报「没有任何可用候选」。
+
+**守则：`max-tokens` + **有**正文 ⇒ 仍按原样透传**（答到半截时换目标会丢内容）。
+
+**用例**：`tools/verify/zero-output-failover.mjs`（首选空轮必须改道 / 半截不切换 /
+冷却写入 / 冷却边界 / 全挂报 `EMPTY_RESPONSE`），已接入 `regress.sh`。
+
 ## 1.7.36 — 2026-12-01
 
 ### 修：小力孩「没贴 apiKey」的账号被静默剔出候选池 ⇒ 池里只剩坏号、一直报错不换号
