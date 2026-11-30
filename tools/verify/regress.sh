@@ -57,6 +57,9 @@ case "$oout" in PASS*) say "override-invalidation.mjs（参数→缓存联动）
 # 多账号冷却隔离（一个号坏不拖累同渠道其它号）。
 aout2=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/account-cooldown-isolation.mjs 2>&1 | tail -1)
 case "$aout2" in PASS*) say "account-cooldown-isolation.mjs（多账号冷却隔离）" "✓";; *) say "account-cooldown-isolation.mjs（多账号冷却隔离）" "✗ $aout2"; fail=1;; esac
+# 浣熊临期折算（账单 expire_at）。
+rcx=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/raccoon-expiry.mjs 2>&1 | tail -1)
+case "$rcx" in PASS*) say "raccoon-expiry.mjs（浣熊临期）" "✓";; *) say "raccoon-expiry.mjs（浣熊临期）" "✗ $rcx"; fail=1;; esac
 # 「只用临期额度」开关。
 expr=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/expiry-only.mjs 2>&1 | tail -1)
 case "$expr" in PASS*) say "expiry-only.mjs（只用临期）" "✓";; *) say "expiry-only.mjs（只用临期）" "✗ $expr"; fail=1;; esac

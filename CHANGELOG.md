@@ -1,5 +1,40 @@
 # 变更记录
 
+## 1.7.31 — 2026-11-30
+
+### 加：浣熊（raccoon）的每日积分纳入临期池
+
+**用户要求**：「肯定要把它放到临期池里呀，他这个每天 300 积分，最多只能存 7 天，最多 2100。」
+
+**背景**：`/balance` 只回数字（`available_points` / `daily_points` / `reward_points` / `topup_points`），
+**没有任何日期字段** ⇒ 此前 raccoon 无法参与临期排序，一直是「永久」身份。
+
+**实测（真实凭据，2026-11-30）**：`/points/v2/bills?type=income` 的 19 条记录里
+**17 条带 `expire_at`**，`daily_grant` 记录形如 `2026-12-06T23:59:59+08:00`
+（= 领取日 + 7 天），与用户说的「最多存 7 天」一致。
+
+**改动**：
+
+| 文件 | 改动 |
+|---|---|
+| `lib/raccoon-credits.js` | `fetchRaccoonIncomeBills` 保留 `expireAt`（原先丢弃）；新增 `fetchRaccoonDailyEarliestExpiry`（取最早未过期 `expire_at`） |
+| `lib/aggregate-expiry.js` | 新增 `raccoonExpiry`：每日积分 > 0 ⇒ 账单最早 `expire_at`；无每日但有永久 ⇒ `NEVER`；全空 ⇒ `UNUSABLE`；账单失败降级当日 24:00（不编造日期） |
+| 同上 | `WIRED_EXPIRY_PROVIDERS` 加入 `raccoon` |
+| `lib/provider-expiry.js` | `createProviderExpiry` 加 `raccoon` 条目 |
+| `tools/verify/raccoon-expiry.mjs` | 新用例：取最早未过期 / 账单失败降级 / 永久 NEVER / 全空 UNUSABLE / 已登记 |
+
+**缓存**：复用 `aggregate-expiry.js` 既有的临期缓存（`EXPIRY_CACHE_TTL_MS`，60 秒），
+**不是每轮请求** —— 60 秒内命中缓存，不重复打上游。
+
+**已知精度取舍**：账单只记「发放」不记「消耗」，取最早 `expire_at` 在「消耗按到期先后」
+的前提下精确；否则**偏早**（报得比实际更紧急）。方向安全（宁可早烧，不要放过期），
+故不为此多打请求。
+
+**回归**：17 项全绿，apply 指纹仍 `cbc27f6b3ecaad31`。
+
+**注意**：后端 `.js` 改动需重启 DSH App 生效。
+
+
 ## 1.7.30 — 2026-11-30
 
 ### 加：链路「只用临期额度」开关（临期烧完弹提醒，不动永久额度）
