@@ -7919,15 +7919,16 @@ document.addEventListener('DOMContentLoaded', function(){
    * 首屏渲染完之后，若存在「**有账号但积分为 0**」的渠道，就**延时重拉一次**骨架
    * （`/channels/skeleton`，轻量、不带目录）。余额到了自动补上，不必用户手点刷新。
    *
-   * ⚠️ 最多重试 3 次（间隔 1.8 秒）即停：有账号但积分为 0 也可能是**真的 0**
-   *    （额度已烧完），无限轮询会白白打上游。
+   * ⚠️ **只重拉一次**（用户 2026-11-30 定案：刷三次会「跳来跳去」）。
+   *    间隔取 2 秒：给上游余额接口留足时间，尽量一次就到位；一次没到就保留空态，
+   *    用户可手动刷新 —— 反复重绘比显示「—」更难受。
    * ⚠️ 只在「首屏加载完成」时启动一次，不挂在 `applyChannels` 里（否则重拉本身
    *    又触发检查，形成自激）。
    * ⚠️ 重拉失败静默（用户仍可手动刷新），不弹错——它不是主路径。
    */
   window.__scheduleBalanceRetry = function(attempt){
     var n = attempt || 0;
-    if(n >= 3) return;
+    if(n >= 1) return;   /* 只重拉一次（见上方注释：多次会跳来跳去） */
     var list = window.CHANNELS || [];
     var need = false;
     for(var i=0;i<list.length;i++){
@@ -7946,7 +7947,7 @@ document.addEventListener('DOMContentLoaded', function(){
         if(arr.length && window.applyChannels) window.applyChannels(arr);
         window.__scheduleBalanceRetry(n + 1);
       }).catch(function(){ /* 重拉失败就算了，用户可手动刷新 */ });
-    }, 1800);
+    }, 2000);
   };
 
   window.bootLive = function(fresh){
@@ -8099,8 +8100,8 @@ document.addEventListener('DOMContentLoaded', function(){
       }).catch(function(){ });
 
     return Promise.all([t1,t2,t3,t4,t5]).then(function(){
-      /* ⚠️ 首屏拉完之后补一次余额：后端余额刷新是异步的，首次请求常常读到空值
-         ⇒ 渠道积分显示「—」（用户 2026-11-30 报障）。见 `__scheduleBalanceRetry`。 */
+      /* ⚠️ 首屏拉完之后**补一次**余额：后端余额刷新是异步的，首次请求常常读到空值
+         ⇒ 渠道积分显示「—」（用户 2026-11-30 报障）。只补一次，见 `__scheduleBalanceRetry`。 */
       if(window.__scheduleBalanceRetry) window.__scheduleBalanceRetry(0);
       if(!fails.length) setBar('ok','已连接 · 主卡 渠道 链路','自检 ›');
       else setBar(fails.length>1?'bad':'warn','部分模块失败：'+fails.join(' / '),'自检 ›');
