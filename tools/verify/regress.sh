@@ -48,6 +48,11 @@ for t in capability-probe.mjs capability-probe-concurrency.mjs probe-progress.mj
 done
 eout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/probe-ndjson-e2e.mjs 2>&1 | tail -1)
 case "$eout" in PASS*) say "probe-ndjson-e2e.mjs（真实网关）" "✓";; *) say "probe-ndjson-e2e.mjs（真实网关）" "✗ $eout"; fail=1;; esac
+# 账号迁移：加密包 / 预览 / 跳过 / 覆盖 / 回滚；真实 HTTP 路由另测。
+tout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/account-transfer.mjs 2>&1 | tail -1)
+case "$tout" in *✓*) say "account-transfer.mjs（账号迁移）" "✓";; *) say "account-transfer.mjs（账号迁移）" "✗ $tout"; fail=1;; esac
+thout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/account-transfer-http.mjs 2>&1 | tail -1)
+case "$thout" in PASS*) say "account-transfer-http.mjs（迁移路由）" "✓";; *) say "account-transfer-http.mjs（迁移路由）" "✗ $thout"; fail=1;; esac
 # 聚合派发：要解析 @deepseek-ai/dsh-llm（LlmError），同样在隔离根下跑。
 aout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/aggregate-dispatch.mjs 2>&1 | tail -1)
 case "$aout" in PASS*) say "aggregate-dispatch.mjs（聚合派发）" "✓";; *) say "aggregate-dispatch.mjs（聚合派发）" "✗ $aout"; fail=1;; esac

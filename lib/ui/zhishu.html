@@ -1384,6 +1384,40 @@ html,body{height:100%;overflow:hidden}
   <div class="cs-body" id="idBody"></div>
 </div>
 
+<!-- 抽屉：账号管理（跨手机迁移，凭据不经过第三方） -->
+<div class="sheet claim-sheet" id="transferSheet">
+  <div class="cs-head"><h4>账号管理</h4><div class="cs-x" onclick="closeSheets()"><span class="material-icons">close</span></div></div>
+  <div class="sh-sub">只迁移勾选的渠道账号；不覆盖未勾选账号，也不导入模型开关、日志和统计</div>
+  <div class="cs-body" style="padding:0 4px 20px">
+    <div style="display:flex;gap:8px;margin:10px 0">
+      <button class="cbtn" style="flex:1" id="trTabExport" onclick="window.trTab('export')">导出账号</button>
+      <button class="cbtn" style="flex:1" id="trTabImport" onclick="window.trTab('import')">导入账号</button>
+    </div>
+    <div id="trExport">
+      <div class="gwnote">账号包含登录凭据，等同于密码。建议加密；文件只写入这台手机。默认目录：/sdcard/Download/DSH-Go/</div>
+      <div class="api-field"><label>导出路径（.json）</label><input id="trPath" value="/sdcard/Download/DSH-Go/accounts.json" autocapitalize="off" spellcheck="false" placeholder="/sdcard/Download/DSH-Go/accounts.json"></div>
+      <div class="api-field"><label>加密密码（留空则不加密）</label><input id="trPassword" type="password" placeholder="至少 6 位，导入时需要"></div>
+      <label style="font-size:12px"><input type="checkbox" id="trOverwrite"> 允许覆盖同名文件（默认不覆盖）</label>
+      <div style="display:flex;gap:8px;margin:10px 0"><span class="cbtn" onclick="window.trSelect(true)">全选</span><span class="cbtn" onclick="window.trSelect(false)">全不选</span><span class="cbtn" onclick="window.trLoad()">刷新</span></div>
+      <div id="trExportList"></div>
+      <button class="cbtn" style="width:100%;margin-top:12px;padding:10px" onclick="window.trExport()">确认导出选中账号</button>
+      <div id="trResult" style="font-size:12px;margin-top:10px;white-space:pre-wrap;word-break:break-all"></div>
+    </div>
+    <div id="trImport" style="display:none">
+      <div class="gwnote">先把另一台手机导出的账号包复制到本机，再填写它的完整路径。先预览、勾选，确认后才写入。</div>
+      <div class="api-field"><label>账号包路径</label><input id="trImportPath" value="/sdcard/Download/DSH-Go/accounts.json" autocapitalize="off" spellcheck="false" placeholder="/sdcard/Download/DSH-Go/accounts.json"></div>
+      <div class="api-field"><label>解密密码（加密包才填）</label><input id="trImportPassword" type="password" placeholder="与导出时一致"></div>
+      <button class="cbtn" style="width:100%;margin:10px 0;padding:10px" onclick="window.trPreview()">读取并预览</button>
+      <div style="margin:10px 0"><label style="font-size:12px">遇到本机已有账号</label>
+        <div style="display:flex;gap:8px;margin-top:6px"><label><input type="radio" name="trPolicy" value="skip" checked> 跳过</label><label style="margin-left:16px"><input type="radio" name="trPolicy" value="overwrite"> 覆盖选中的冲突账号</label></div>
+      </div>
+      <div id="trImportList"></div>
+      <button class="cbtn" style="width:100%;margin-top:12px;padding:10px" id="trImportConfirm" onclick="window.trImport()">确认导入选中账号</button>
+      <div id="trImportResult" style="font-size:12px;margin-top:10px;white-space:pre-wrap;word-break:break-all"></div>
+    </div>
+  </div>
+</div>
+
 <!-- 抽屉：数据目录 -->
 <div class="sheet claim-sheet" id="dirSheet">
   <div class="cs-head">
@@ -1444,6 +1478,7 @@ html,body{height:100%;overflow:hidden}
   <div class="srow" onclick="window.openCapSheet()"><span class="material-icons">open_in_full</span>胶囊面板尺寸<span class="sv" id="setCapSize">自动</span></div>
   <div class="srow" onclick="window.openApiSheet()"><span class="material-icons">settings_ethernet</span>接口连接 / 自检<span class="sv" id="setApiState">未接</span></div>
   <div class="srow" onclick="window.openInsetSheet()"><span class="material-icons">open_in_full</span>界面留白<span class="sv" id="setInset">顶部 0 / 底部 0</span></div>
+  <div class="srow" onclick="window.openTransferSheet()"><span class="material-icons">manage_accounts</span>账号管理<span class="sv">迁移 / 备份</span></div>
   <div class="srow" onclick="window.openDirSheet()"><span class="material-icons">folder</span>数据目录<span class="sv" id="setDirSize">—</span></div>
 </div>
 
@@ -6089,6 +6124,82 @@ window.addDk = function(){
       window.__loadDevices(function(){ window.openGwSheet(); });
     })
     .catch(function(e){ toast('添加失败：'+((e&&(e.msg||e.code))||'接口没响应')); });
+};
+
+/* ---------------- 账号管理：选择性导出 / 预览后导入 ---------------- */
+window.TR = { exportAccounts: [], preview: null };
+window.openTransferSheet = function(){ closeSheets(); window.trTab('export'); openSheet('transferSheet'); };
+window.trTab = function(tab){
+  var imp = tab === 'import';
+  document.getElementById('trExport').style.display = imp ? 'none' : '';
+  document.getElementById('trImport').style.display = imp ? '' : 'none';
+  document.getElementById('trTabExport').style.opacity = imp ? '.55' : '1';
+  document.getElementById('trTabImport').style.opacity = imp ? '1' : '.55';
+  if(!imp) window.trLoad();
+};
+window.trSelect = function(on){ document.querySelectorAll('#trExportList input[type=checkbox]').forEach(function(x){ x.checked=on; }); };
+window.trLoad = function(){
+  var box=document.getElementById('trExportList');
+  box.textContent='读取账号中…';
+  return dshCall('/account-transfer/inventory',{timeout:60000}).then(function(d){
+    window.TR.exportAccounts=(d&&d.accounts)||[];
+    window.trRenderExport();
+  }).catch(function(e){ box.textContent='读取失败：'+((e&&(e.msg||e.code))||'接口没响应'); });
+};
+window.trRenderExport = function(){
+  var box=document.getElementById('trExportList'), h='';
+  window.TR.exportAccounts.forEach(function(a,i){
+    h+='<label class="mm-row" style="gap:8px;align-items:flex-start"><input type="checkbox" data-tr-export="'+i+'">'
+      +'<span style="flex:1;min-width:0"><span style="display:block;font-size:12px;word-break:break-all">'+esc(a.nickname||a.id)+'</span>'
+      +'<span style="font-size:10px;color:var(--txt-3)">'+esc(a.provider)+(a.hasCredential?'':' · 缺少凭据')+(a.expired?' · 可能已过期':'')+'</span></span></label>';
+  });
+  box.innerHTML=h||'<div class="sec-d">没有可导出的账号</div>';
+};
+window.trSelectedExport = function(){
+  return [...document.querySelectorAll('#trExportList input[data-tr-export]:checked')]
+    .map(function(x){ return window.TR.exportAccounts[Number(x.dataset.trExport)].id; });
+};
+window.trExport = function(){
+  var ids=window.trSelectedExport();
+  if(!ids.length) return toast('请先勾选要导出的账号');
+  if(!confirm('即将导出 '+ids.length+' 个账号。文件包含完整登录凭据，等同于密码，请勿发给他人。继续吗？')) return;
+  var pass=document.getElementById('trPassword').value;
+  if(pass && pass.length<6) return toast('加密密码至少 6 位');
+  var btn=document.querySelector('#trExport button'); btn.disabled=true; btn.textContent='正在导出…';
+  dshCall('/account-transfer/export',{method:'POST',timeout:120000,body:{path:document.getElementById('trPath').value,password:pass,accountIds:ids,overwrite:document.getElementById('trOverwrite').checked}})
+    .then(function(d){ document.getElementById('trResult').textContent='已导出 '+d.accounts+' 个账号\n文件：'+d.path+(d.warnings&&d.warnings.length?'\n提示：'+d.warnings.join('\n'):''); })
+    .catch(function(e){ var m=(e&&(e.msg||e.code))||e.message||e; document.getElementById('trResult').textContent='导出失败：'+(String(m).includes('EEXIST')?'文件已存在。换一个路径，或勾选「允许覆盖同名文件」。':m); })
+    .finally(function(){ btn.disabled=false; btn.textContent='确认导出选中账号'; });
+};
+window.trPreview = function(){
+  var path=document.getElementById('trImportPath').value.trim();
+  if(!path) return toast('请先填写账号包路径');
+  var btn=document.querySelector('#trImport button'); btn.disabled=true; btn.textContent='读取中…';
+  dshCall('/account-transfer/preview',{method:'POST',timeout:60000,body:{path:path,password:document.getElementById('trImportPassword').value}})
+    .then(function(d){ window.TR.preview=d; window.trRenderImport(); document.getElementById('trImportResult').textContent='预览完成：共 '+d.accounts.length+' 个账号。请勾选后确认导入。'; })
+    .catch(function(e){ window.TR.preview=null; document.getElementById('trImportList').textContent=''; document.getElementById('trImportResult').textContent='读取失败：'+((e&&(e.msg||e.code))||e.message||e); })
+    .finally(function(){ btn.disabled=false; btn.textContent='读取并预览'; });
+};
+window.trRenderImport = function(){
+  var box=document.getElementById('trImportList'), h='';
+  ((window.TR.preview&&window.TR.preview.accounts)||[]).forEach(function(a,i){
+    h+='<label class="mm-row" style="gap:8px;align-items:flex-start"><input type="checkbox" data-tr-import="'+i+'">'
+      +'<span style="flex:1;min-width:0"><span style="display:block;font-size:12px;word-break:break-all">'+esc(a.nickname||a.id)+'</span>'
+      +'<span style="font-size:10px;color:'+(a.conflict?'var(--warn)':'var(--txt-3)')+'">'+esc(a.provider)+(a.conflict?' · 本机已有': '')+(a.hasCredential?'':' · 缺少凭据')+(a.expired?' · 可能已过期':'')+'</span></span></label>';
+  });
+  box.innerHTML=h||'<div class="sec-d">账号包中没有可导入账号</div>';
+};
+window.trImport = function(){
+  if(!window.TR.preview) return toast('请先读取并预览账号包');
+  var ids=[...document.querySelectorAll('#trImportList input[data-tr-import]:checked')].map(function(x){ return window.TR.preview.accounts[Number(x.dataset.trImport)].id; });
+  if(!ids.length) return toast('请先勾选要导入的账号');
+  var policy=document.querySelector('input[name=trPolicy]:checked').value;
+  if(policy==='overwrite' && !confirm('覆盖只会更新选中的冲突账号，且会替换它们的登录凭据；未勾选账号不受影响。继续吗？')) return;
+  var btn=document.getElementById('trImportConfirm'); btn.disabled=true; btn.textContent='正在导入…';
+  dshCall('/account-transfer/import',{method:'POST',timeout:120000,body:{path:document.getElementById('trImportPath').value.trim(),password:document.getElementById('trImportPassword').value,accountIds:ids,conflictPolicy:policy,confirmed:true}})
+    .then(function(d){ document.getElementById('trImportResult').textContent='导入完成：新增/更新 '+d.accountsImported+' 个，跳过 '+d.accountsSkipped.length+' 个。'; window.trPreview(); })
+    .catch(function(e){ document.getElementById('trImportResult').textContent='导入失败：'+((e&&(e.msg||e.code))||e.message||e); })
+    .finally(function(){ btn.disabled=false; btn.textContent='确认导入选中账号'; });
 };
 
 /* ---------------- 设置跳转 ---------------- */
