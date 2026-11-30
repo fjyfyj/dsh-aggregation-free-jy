@@ -1266,7 +1266,9 @@ html,body{height:100%;overflow:hidden}
     </div>
     <div class="row">
       <div class="ri"><span class="material-icons">format_list_numbered</span></div>
-      <div class="rt"><b>严格手动顺序</b><small>该渠道选号顺序 = 卡片序号</small></div>
+      <div class="rt"><b>严格手动顺序</b><small>该渠道选号顺序 = 卡片序号</small>
+        <small style="color:var(--warn);margin-top:3px">⚠️ 开启后<b>临期积分与永久积分一视同仁</b>：
+          不会因为「快过期」而优先烧临期额度，账号里的额度无论临期还是永久都会被用掉。</small></div>
       <label class="sw"><input type="checkbox" data-opt="strict" onchange="setOpt('strict',this.checked)"><i></i></label>
     </div>
   </div>
@@ -2633,7 +2635,19 @@ window.setOpt=function(k,v){
   c.opts=c.opts||{hdr:false,skip:true,strict:false};
   var before=c.opts[k];
   c.opts[k]=!!v;
-  toast('「'+c.name+'」'+OPT_NAME[k]+'：'+(v?'开':'关'));
+  /* ⚠️ 「严格手动顺序」开启时要**明确告知代价**（用户 2026-11-30 要求）：
+     开启后临期积分与永久积分**一视同仁** —— 账号里的额度无论临期还是永久都会被用掉，
+     不会因为「快过期」而优先烧临期额度。这与「永久积分锁定」是**两个不同的开关**，
+     两者作用相反，容易误解，故单独提示。 */
+  if(k==='strict' && v){
+    toast('「'+c.name+'」严格手动顺序：开 —— 临期与永久积分一视同仁，不再优先烧临期额度');
+  }
+  else if(k==='strict' && !v){
+    toast('「'+c.name+'」严格手动顺序：关 —— 恢复「先烧快过期的临期额度」');
+  }
+  else{
+    toast('「'+c.name+'」'+OPT_NAME[k]+'：'+(v?'开':'关'));
+  }
   if(!(window.API_LIVE && window.API_LIVE())) return;
   var patch={}; patch[k]=!!v;
   window.dshCall('/channels/'+encodeURIComponent(c.id), {method:'PATCH', body:{opts:patch}})
