@@ -370,6 +370,10 @@ body{
 .row .rt{flex:1;min-width:0}
 .row .rt b{font-size:14px;font-weight:600;display:block}
 .row .rt small{font-size:11px;color:var(--txt-3);display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* ⚠️ **允许换行**的那一格：`.row .rt small` 默认 `white-space:nowrap` + 省略号截断，
+   文字一长就被切掉一半（用户报障「显示的小字节断了」）。
+   ⇒ 需要完整显示的说明文字挂 `.wrap2`：去掉 nowrap、允许换行。 */
+.row .rt small.wrap2{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5}
 
 /* ---------- 批量操作 ---------- */
 .bulk{display:flex;gap:6px;margin:12px 16px 0}
@@ -1266,7 +1270,7 @@ html,body{height:100%;overflow:hidden}
     </div>
     <div class="row">
       <div class="ri"><span class="material-icons">format_list_numbered</span></div>
-      <div class="rt"><b>严格手动顺序</b><small>该渠道选号顺序 = 卡片序号；开启后临期积分与永久积分一视同仁</small></div>
+      <div class="rt"><b>严格手动顺序</b><small>该渠道选号顺序 = 卡片序号</small><small class="wrap2">开启后临期与永久积分一视同仁</small></div>
       <label class="sw"><input type="checkbox" data-opt="strict" onchange="setOpt('strict',this.checked)"><i></i></label>
     </div>
   </div>
