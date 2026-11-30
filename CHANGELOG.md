@@ -1,5 +1,41 @@
 # 变更记录
 
+## 1.7.33 — 2026-11-30
+
+### 修：魔搭（modelscope）的每日积分被当成「永久」，不参与临期排序
+
+**用户指出**：「还有魔塔的 250 积分是每天刷新的，不是永久的。」
+
+**根因**：魔搭的 `/openapi/v1/magicubes/balance` **只给聚合标量**
+（`total_balance` / `available_balance`），**没有任何时间字段** ⇒
+`sharedPackageExpiry` 只能判成 `NEVER`（永不过期）⇒ 面板把 250 积分标成「永久」、
+聚合把它排到**最后** ⇒ 「优先烧临期」对它完全失效。
+
+**真实到期时刻从哪来**：`fetchModelscopeBalanceDetailed` 内部已经调了
+`modelscopeDailyGrantExpiry`（读发放记录的 `expire_at`），结果放在
+`balance.dailyGrantExpiresAt` ⇒ 直接取用，**不额外发请求**。
+
+**实测（真实凭据，2026-11-30）**：
+| 项 | 改前 | 改后 |
+|---|---|---|
+| `balance.dailyGrantExpiresAt` | （已有值，但无人用） | `1796054471000` = **2026-12-01 00:01** |
+| 面板桶 | `250[perm]` | `250[daily]`，到期 2026-12-01 |
+| 聚合折算 | `NEVER`（排最后） | `1796054471000`（按临期排序） |
+
+**改动**：
+
+| 文件 | 改动 |
+|---|---|
+| `lib/aggregate-expiry.js` | `modelscopeExpiry` 改用 `balance.dailyGrantExpiresAt`：有值取该时刻；无值但有余额取当日 24:00（每日刷新这一**既定规则**的保守上界，方向是「宁可早烧」） |
+| `lib/index.js` | 桶转换：魔搭单包 + 有 `dailyGrantExpiresAt` ⇒ 标成 `daily` 桶、到期时刻用真实 `expire_at` |
+
+⚠️ 只认 `dailyGrantExpiresAt` 这一个魔搭独有字段，不动其它渠道的每日池判定。
+
+**回归**：18 项全绿，apply 指纹仍 `cbc27f6b3ecaad31`。
+
+**注意**：后端 `.js` 改动需重启 DSH App 生效。
+
+
 ## 1.7.32 — 2026-11-30
 
 ### 加：严格手动顺序开关加提示（临期与永久一视同仁）
