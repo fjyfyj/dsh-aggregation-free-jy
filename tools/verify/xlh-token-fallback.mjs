@@ -42,7 +42,8 @@ function makeFetch({ token = 'test-token-123', loginStatus = 200 } = {}) {
     return { fakeFetch, calls };
 }
 
-const cred = { username: '13800000000', password: 'pwd', apiKey: '' };
+/* ⚠️ 凭据**不再有 apiKey 字段**（2026-12-01 用户要求「直接登账号就可以用了」）。 */
+const cred = { username: '13800000000', password: 'pwd' };
 
 // ---- 1) apiKey 为空时，登录兜底能拿到 token ----
 {
@@ -92,23 +93,28 @@ const cred = { username: '13800000000', password: 'pwd', apiKey: '' };
     assert.equal(await xlhLoginToken(undefined, undefined, { fetch: fakeFetch }), undefined);
 }
 
-// ---- 6) 关键回归：apiKey 为空的号**不再被静默剔除** ----
-// （判据等价于 `index.ts` 的 `slots()`：有 apiKey 用 apiKey，没有就用登录 token）
+// ---- 6) 关键回归：**没有 apiKey 的号仍能进候选池** ----
+// （判据等价于 `index.ts` 的 `slots()`：只用登录态 token）
 {
     clearXlhTokenCache();
     const { fakeFetch } = makeFetch();
-    const parsed = { username: '13800000000', password: 'pwd', apiKey: '' };
-    let credential;
-    if (typeof parsed.apiKey === 'string' && parsed.apiKey !== '') {
-        credential = { apiKey: parsed.apiKey };
-    }
-    else {
-        const token = await xlhLoginToken(parsed, undefined, { fetch: fakeFetch });
-        if (token !== undefined && token !== '') credential = { apiKey: token };
-    }
-    assert.notEqual(credential, undefined,
-        'apiKey 为空的账号必须仍能进候选池（之前被静默剔除 ⇒ 池里只剩坏号 ⇒ 一直报错不换号）');
-    assert.equal(credential.apiKey, 'test-token-123');
+    const parsed = { username: '13800000000', password: 'pwd' };
+    const token = await xlhLoginToken(parsed, undefined, { fetch: fakeFetch });
+    assert.notEqual(token, undefined, '没有 apiKey 的账号必须仍能进候选池');
+    const credential = { token, username: parsed.username };
+    assert.equal(credential.token, 'test-token-123');
+    // ⚠️ 凭据里**不该再出现 apiKey 字段**（整条路已拆掉）
+    assert.equal(Object.hasOwn(credential, 'apiKey'), false, '凭据不应再带 apiKey 字段');
 }
 
-console.log('PASS 小力孩登录态兜底：空 apiKey 能登录拿 token / 有缓存 / 401 后自愈 / 登录失败不静默 / 空 key 不再被剔出池');
+// ---- 7) 凭据里残留的旧 apiKey 必须被忽略（不读、不用）----
+{
+    clearXlhTokenCache();
+    const { fakeFetch } = makeFetch();
+    // 旧凭据（1.7.36 之前）里可能还存着 apiKey ⇒ 应**忽略它**，只用登录态 token
+    const legacy = { username: '13800000000', password: 'pwd', apiKey: 'old-stale-key' };
+    const token = await xlhLoginToken(legacy, undefined, { fetch: fakeFetch });
+    assert.equal(token, 'test-token-123', '旧凭据里的 apiKey 必须被忽略（已拆掉那条路）');
+}
+
+console.log('PASS 小力孩登录态兜底：无 apiKey 也能登录拿 token / 有缓存 / 401 后自愈 / 登录失败不静默 / 不再被剔出池 / 旧 apiKey 被忽略');

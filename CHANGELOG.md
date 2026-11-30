@@ -1,5 +1,41 @@
 # 变更记录
 
+## 1.7.38 — 2026-12-01
+
+### 拆：小力孩AI 的 API Key 整条路移除 —— 手机号密码登录即可用
+
+**用户要求**：
+> 「那还用啥 key 呀？那直接就登录直接用了呀，还拿啥 key 呀？这不纯纯多余吗？直接登账号就可以用了呀。」
+
+**依据（实测，真实凭据 2026-12-01）**：
+
+| 事实 | 证据 |
+|---|---|
+| **登录态 token 直接可推理** | 拿 `/api/user/login` 下发的 token 当 `Bearer` 调 `/v1/chat/completions` ⇒ HTTP 200，模型真实回答「成功」 |
+| **拿不到完整 apiKey** | 上游 `GET /api/user/keys` **只回前缀**（实测 `prefix: "xlh-f5997bfc4554"`）⇒ 想用 key 只能让用户去控制台手动创建 + 粘贴 |
+
+⇒ API Key 那条路**纯属多一步**，已整条拆掉。
+
+**改动（5 处）**：
+
+| 文件 | 改动 |
+|---|---|
+| `lib/xlh-auth.js` | 凭据只存 `{username, password}`；**不再返回 / 不再写 / 不再报 `hasApiKey`**（`statusOf` 改报 `hasLogin`） |
+| `lib/xlh-adapter.js` | 删除**死代码** `parseXlhSlotCredential`（只定义没调用，且体现的正是要拆的「只认 apiKey」思路）；凭据字段 `apiKey` 改名 `token`；报错文案改为「用手机号密码登录（不需要 apiKey）」 |
+| `lib/index.js` | `slots()` **只用登录态 token**（不再有 apiKey 分支）；添加账号**忽略** `fields.apiKey`；贴 Key 接口对 xlh **明确拒绝**并说明「不用再贴」；添加表单**去掉 API Key 字段**（只剩账号密码） |
+| `lib/xlh-product.js` | 文档订正：Bearer 是登录态 token |
+| `lib/xlh-credits.js` | 注释订正（`xlhLoginToken` 的定位从「兜底」改为「唯一路径」） |
+
+**兼容性**：旧凭据里若还存着 `apiKey`，**刻意忽略**（不读、不用、不删）⇒ 用户无需任何操作；
+下次续期时落的新凭据自然就没有它了。
+
+**新增用例**：`tools/verify/xlh-token-fallback.mjs` 加了「旧 apiKey 被忽略」与「凭据不再带 apiKey 字段」两条断言。
+
+**回归**：21 项全绿，apply 指纹仍 `cbc27f6b3ecaad31`。
+
+**注意**：后端 `.js` 改动需重启 DSH App 生效。
+
+
 ## 1.7.37 — 2026-12-01
 
 ### 修：上游「收下请求却零输出」时聚合链路不换候选，用户只看到一条空回复

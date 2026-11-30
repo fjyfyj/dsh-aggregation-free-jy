@@ -54,6 +54,9 @@ case "$aout" in PASS*) say "aggregate-dispatch.mjs（聚合派发）" "✓";; *)
 # 零输出改道：上游 finish=length + 正文空 ⇒ 换下一候选（而不是给用户空回复）。
 zout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/zero-output-failover.mjs 2>&1 | tail -1)
 case "$zout" in *✓*) say "zero-output-failover.mjs（零输出改道）" "✓";; *) say "zero-output-failover.mjs（零输出改道）" "✗ $zout"; fail=1;; esac
+# 续写改道：已吐正文后失败 ⇒ 把草稿交给下一候选接着写（不中断任务）。
+cout2=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/continuation-failover.mjs 2>&1 | tail -1)
+case "$cout2" in *✓*) say "continuation-failover.mjs（续写改道）" "✓";; *) say "continuation-failover.mjs（续写改道）" "✗ $cout2"; fail=1;; esac
 # 模型参数覆盖 → 聚合派生缓存联动（改参数后窗口交集必须重算）。
 oout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/override-invalidation.mjs 2>&1 | tail -1)
 case "$oout" in PASS*) say "override-invalidation.mjs（参数→缓存联动）" "✓";; *) say "override-invalidation.mjs（参数→缓存联动）" "✗ $oout"; fail=1;; esac
