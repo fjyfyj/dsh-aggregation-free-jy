@@ -1,7 +1,7 @@
 // 每条链路的「首字超时」：无首字就换下一候选；出首字后不再计时；0 关闭。
 import assert from 'node:assert/strict';
 import { AggregateAdapter } from '../../lib/aggregate-adapter.js';
-import { normalizeCombos } from '../../lib/combo-store.js';
+import { normalizeCombos, normalizeFirstTokenTimeout } from '../../lib/combo-store.js';
 
 const NOW = 1_700_000_000_000;
 const target = (provider, realId) => ({ provider, realId, efforts: [] });
@@ -113,6 +113,56 @@ assert.equal(normalizeCombos([{ id: 'combo:x', name: 'x', models: [{ provider: '
   setTimeout(() => controller.abort(), 10);
   await assert.rejects(pending, (e) => e.name === 'AbortError' || e.code === 'ABORTED');
   assert.deepEqual(calls, ['a/m1'], '调用方取消后不能切换候选');
+  assert.equal(adapter.firstTokenCooldowns.size, 0, '用户取消不是「这家慢」，不能记冷却');
+}
+
+// 7) 首字超时换走的候选要记进「目标级冷却」，下一轮不再首发它。
+{
+  const { adapter, calls } = adapterWith({
+    'a/m1': async function* () { await new Promise(() => {}); },
+    'b/m2': async function* () { yield { type: 'text-delta', index: 0, text: 'ok' }; yield { type: 'finish', reason: { kind: 'stop' } }; },
+  }, 30);
+  await drain(adapter.dispatch([target('a', 'm1'), target('b', 'm2')], { messages: [] }, 'combo:x'));
+  assert.equal(adapter.firstTokenCooldowns.size, 1, '超时换走要记冷却');
+  calls.length = 0;
+  await drain(adapter.dispatch([target('a', 'm1'), target('b', 'm2')], { messages: [] }, 'combo:x'));
+  assert.deepEqual(calls, ['b/m2'], '冷却期内不再首发它');
+}
+
+// 8) 出过首字再变慢 ⇒ 不记冷却（那是「慢」，不是「不开口」）。
+{
+  const { adapter } = adapterWith({
+    'a/m1': async function* () {
+      yield { type: 'text-delta', index: 0, text: 'first' };
+      await sleep(80);
+      yield { type: 'finish', reason: { kind: 'stop' } };
+    },
+  }, 30);
+  await drain(adapter.dispatch([target('a', 'm1')], { messages: [] }, 'combo:x'));
+  assert.equal(adapter.firstTokenCooldowns.size, 0);
+}
+
+// 9) 末位候选超时无处可切 ⇒ 不记冷却（否则下一轮整条链一个候选都没有）。
+{
+  const { adapter } = adapterWith({
+    'b/m2': async function* () { await new Promise(() => {}); },
+  }, 30);
+  await assert.rejects(drain(adapter.dispatch([target('b', 'm2')], { messages: [] }, 'combo:x')),
+    (e) => e.code === 'TIMEOUT');
+  assert.equal(adapter.firstTokenCooldowns.size, 0, '末位无处可切，记冷却只会把「慢」翻成「不可用」');
+}
+
+// 10) 归一化：只有真正的 0 关闭；null / 负数 / 非数字回默认，不能变成 1 秒。
+{
+  assert.equal(normalizeFirstTokenTimeout(0), 0);
+  assert.equal(normalizeFirstTokenTimeout('0'), 0, '字符串 "0" 也是关闭');
+  assert.equal(normalizeFirstTokenTimeout(null), 20_000, 'null 是「没设」，不是关闭');
+  assert.equal(normalizeFirstTokenTimeout(undefined), 20_000);
+  assert.equal(normalizeFirstTokenTimeout(''), 20_000);
+  assert.equal(normalizeFirstTokenTimeout('abc'), 20_000);
+  assert.equal(normalizeFirstTokenTimeout(-5), 20_000, '负秒非法，回默认');
+  assert.equal(normalizeFirstTokenTimeout(200), 1000, '不足 1 秒夹到 1 秒');
+  assert.equal(normalizeFirstTokenTimeout(999_999), 600_000, '上限 10 分钟');
 }
 
 console.log('first-token-timeout ✓');
