@@ -4813,6 +4813,13 @@ if(CHANNELS.length){
         +(window.__rtActBtn?window.__rtActBtn(ci,r,'probeRealNow','science','真测连通','real'):'')
         +(window.__rtActBtn?window.__rtActBtn(ci,r,'probeCapabilitiesNow','visibility','真测能力','cap'):'')
         +'</div>'
+        +'</div>'
+        +'<div class="rt-acts" style="margin-top:6px;align-items:center">'
+        +'<span class="rt-act" style="cursor:default">首字超时</span>'
+        +'<input type="number" min="0" max="600" step="1" value="'+Math.round((r.firstTokenTimeoutMs??20000)/1000)+'" '
+          +'style="width:64px;background:rgba(255,255,255,.06);border:1px solid var(--line-2);border-radius:9px;color:var(--txt);padding:6px 8px" '
+          +'title="多少秒没出首字就切换下一渠道；0 表示关闭" onchange="window.setRouteFirstTokenTimeout('+ci+',this.value)">'
+        +'<span style="font-size:11px;color:var(--txt-3)">秒 · 0 关闭</span></div>'
         +(window.__rtProgressHtml?window.__rtProgressHtml(ci,r):'');
       h+='</div></div>';
     });
@@ -4907,6 +4914,7 @@ if(CHANNELS.length){
         /* ⚠️ 「只用临期额度」开关（用户 2026-11-30 要求）：
            true ⇒ 临期烧完就停，不用永久额度；false（默认）⇒ 临期用完回落永久。 */
         expiryOnly: r.expiryOnly === true,
+        firstTokenTimeoutMs: Number.isFinite(Number(r.firstTokenTimeoutMs)) ? Number(r.firstTokenTimeoutMs) : 20000,
         steps:(r.steps||[]).map(function(st){ return {ch:st.ch, m:st.m}; })});
     });
     if(builtin && typeof builtin==='object') window.LUCKY_ON = builtin.on === true;
@@ -5269,6 +5277,18 @@ if(CHANNELS.length){
       : '「'+r.name+'」改为：临期用完可回落永久额度');
   };
 
+  /* 每条链路独立设置首字超时；默认 20 秒，0 关闭。 */
+  window.setRouteFirstTokenTimeout=function(ci,value){
+    var r=ROUTES[ci]; if(!r) return;
+    if(!(window.API_LIVE && window.API_LIVE())){ toast('未接接口，改不了'); render(); return; }
+    var seconds=Number(value);
+    if(!Number.isFinite(seconds) || seconds<0 || seconds>600){ toast('请填 0–600 秒'); render(); return; }
+    var ms=seconds===0?0:Math.max(1000,Math.round(seconds*1000));
+    r.firstTokenTimeoutMs=ms;
+    window.__routesSave(ci,{firstTokenTimeoutMs:ms});
+    toast(ms===0?'「'+r.name+'」已关闭首字超时':'「'+r.name+'」首字 '+Math.round(ms/1000)+' 秒未出就换渠道');
+  };
+
   /* 内置「幸运儿」链路的开关：真调后端切 aggregate 选号口径（expiry ↔ manual） */
   window.toggleLucky=function(on){
     if(!(window.API_LIVE && window.API_LIVE())){ toast('未接接口，改不了'); return; }
@@ -5291,7 +5311,7 @@ if(CHANNELS.length){
     var steps=(r.steps||[]).map(function(x){ return {ch:x.ch, m:x.m}; });
     var after=function(){ if(window.refreshRoutesPicker) window.refreshRoutesPicker(); };
     if(!r.id){
-      return window.dshCall('/routes',{method:'POST',body:{name:r.name,steps:steps}})
+      return window.dshCall('/routes',{method:'POST',body:{name:r.name,steps:steps,firstTokenTimeoutMs:r.firstTokenTimeoutMs??20000}})
         .then(function(d){ if(d&&d.route&&d.route.id) r.id=d.route.id; after(); })
         .catch(function(e){ toast('链路保存失败：'+((e&&e.msg)||e.code||'接口没响应')); });
     }
@@ -5309,10 +5329,12 @@ if(CHANNELS.length){
      * 现在：步骤保存失败就**保留本地状态**并明确报错，不刷新。
      */
     var stepFail=null;
-    var jobs=[window.dshCall('/routes/'+encodeURIComponent(r.id)+'/steps',
+    var jobs=[];
+    if(!patch || !Object.keys(patch).length || Object.keys(patch).some(function(k){return k!=='firstTokenTimeoutMs';}))
+    jobs.push(window.dshCall('/routes/'+encodeURIComponent(r.id)+'/steps',
       {method:'PUT',body:{steps:steps}})
       .then(function(d){ if(d && d.ok===false){ stepFail=d.msg||d.code||'保存被拒绝'; } return d; })
-      .catch(function(e){ stepFail=(e&&(e.msg||e.code))||'接口没响应'; return null; })];
+      .catch(function(e){ stepFail=(e&&(e.msg||e.code))||'接口没响应'; return null; }));
     if(patch && Object.keys(patch).length){
       jobs.push(window.dshCall('/routes/'+encodeURIComponent(r.id),
         {method:'PATCH',body:patch}).catch(function(){ return null; }));
@@ -5486,7 +5508,7 @@ if(CHANNELS.length){
   window.__createRoute=function(name){
     var def='新链路 '+(ROUTES.length+1);
     name=String(name||'').trim()||def;
-    ROUTES.push({name:name, on:true,
+    ROUTES.push({name:name, on:true, firstTokenTimeoutMs:20000,
       steps:[{ch:'qoder',m:'dmo-code'},{ch:'ds',m:'deepseek-v3'}]});
     render();
     window.__routesSave(ROUTES.length-1);
