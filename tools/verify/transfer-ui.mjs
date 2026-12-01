@@ -37,4 +37,19 @@ context.window.TR.preview = { accounts: [{ id: 'b', provider: 'qoder', nickname:
 context.window.trRenderImport();
 assert.ok(!node('trImportList').innerHTML.includes('<svg onload'));
 assert.match(node('trImportList').innerHTML, /本机已有/);
+// 渠道分组与总览当前排序一致，空渠道不出现；积分模式账号也跟总览一致。
+context.window.CHANNELS = [{ id: 'empty', hidden: false }, { id: 'qoder', name: 'Qoder' }, { id: 'raccoon', name: 'Raccoon' }];
+context.window.ACC = { empty: [], qoder: [{ id: 'a', pts: 10, st: 'ok' }], raccoon: [{ id: 'c', pts: 30, st: 'ok' }, { id: 'b', pts: 20, st: 'ok' }] };
+context.window.SORT = 'pts';
+const groups = context.window.trGroups([
+  { id: 'a', provider: 'qoder' }, { id: 'b', provider: 'raccoon' }, { id: 'c', provider: 'raccoon' },
+]);
+assert.deepEqual(Array.from(groups, (g) => g.provider), ['raccoon', 'qoder']);
+assert.deepEqual(Array.from(groups[0].accounts, (r) => r.account.id), ['c', 'b']);
+context.window.SORT = 'default';
+context.window.ACC.raccoon = [{ id: 'c', pts: 30, st: 'ok' }, { id: 'b', pts: 20, st: 'ok' }];
+const defaultGroups = context.window.trGroups([{ id: 'b', provider: 'raccoon' }, { id: 'a', provider: 'qoder' }, { id: 'c', provider: 'raccoon' }]);
+assert.deepEqual(Array.from(defaultGroups, (g) => g.provider), ['qoder', 'raccoon']);
+assert.equal(defaultGroups.some((g) => g.provider === 'empty'), false);
+assert.deepEqual(Array.from(defaultGroups[1].accounts, (r) => r.account.id), ['c', 'b'], '默认模式账号顺序必须跟总览一致');
 console.log('transfer-ui ✓');

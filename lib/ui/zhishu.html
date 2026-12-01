@@ -6141,6 +6141,49 @@ window.trTab = function(tab){
   document.getElementById('trTabImport').style.opacity = imp ? '1' : '.55';
   if(!imp) window.trLoad();
 };
+/* 与总览 renderAccounts 同序：渠道沿用总览当前排序，空渠道不显示；组内积分模式也同序。 */
+window.trGroups = function(rows){
+  var mode=window.SORT||'default', list=(window.CHANNELS||[]).filter(function(c){return !c.hidden;});
+  var accOf=function(c){ return (window.ACC&&window.ACC[c.id])||[]; };
+  if(mode==='pts') list.sort(function(a,b){
+    return accOf(b).reduce(function(s,x){return s+x.pts;},0)-accOf(a).reduce(function(s,x){return s+x.pts;},0);
+  });
+  if(mode==='logins') list.sort(function(a,b){
+    var score=function(c){var l=accOf(c);return l.filter(function(x){return x.st==='ok';}).length*100+Math.min(l.length,99);};
+    return score(b)-score(a);
+  });
+  var rank=new Map(list.map(function(c,i){return [c.id,i];}));
+  var groups=new Map();
+  (rows||[]).forEach(function(a,i){
+    var key=a.provider||'';
+    if(!groups.has(key)) groups.set(key,{provider:key,channel:list.filter(function(c){return c.id===key;})[0]||null,accounts:[]});
+    groups.get(key).accounts.push({account:a,index:i});
+  });
+  return [...groups.values()].sort(function(a,b){
+    var ar=rank.has(a.provider)?rank.get(a.provider):1e9;
+    var br=rank.has(b.provider)?rank.get(b.provider):1e9;
+    return ar-br || a.provider.localeCompare(b.provider);
+  }).map(function(g){
+    // 账号也按总览当前顺序；迁移包没有积分/状态字段，缺省时用总览同 id 的展示数据。
+    var order=new Map(accOf(g.channel||{id:g.provider}).map(function(a,i){return [a.id,i];}));
+    g.accounts.forEach(function(row){
+      var shown=accOf(g.channel||{id:g.provider}).filter(function(a){return a.id===row.account.id;})[0];
+      if(shown){row.account.pts=shown.pts;row.account.st=shown.st;}
+      row.order=order.has(row.account.id)?order.get(row.account.id):1e9;
+    });
+    g.accounts.sort(function(x,y){
+      if(mode==='pts'){
+        var st={ok:0,warn:1,off:2};
+        var d=(st[x.account.st??'ok']||0)-(st[y.account.st??'ok']||0);
+        if(d) return d;
+        var pd=(y.account.pts||0)-(x.account.pts||0);
+        if(pd) return pd;
+      }
+      return x.order-y.order;
+    });
+    return g;
+  });
+};
 window.trSelect = function(on){ document.querySelectorAll('#trExportList input[type=checkbox]').forEach(function(x){ x.checked=on; }); };
 window.trLoad = function(){
   var box=document.getElementById('trExportList');
@@ -6153,10 +6196,15 @@ window.trLoad = function(){
 };
 window.trRenderExport = function(){
   var box=document.getElementById('trExportList'), h='';
-  window.TR.exportAccounts.forEach(function(a,i){
-    h+='<label class="mm-row" style="gap:8px;align-items:flex-start"><input type="checkbox" data-tr-export="'+i+'">'
-      +'<span style="flex:1;min-width:0"><span style="display:block;font-size:12px;word-break:break-all">'+trEsc(a.nickname||a.id)+'</span>'
-      +'<span style="font-size:10px;color:var(--txt-3)">'+trEsc(a.provider)+(a.hasCredential?'':' · 缺少凭据')+(a.expired?' · 可能已过期':'')+'</span></span></label>';
+  window.trGroups(window.TR.exportAccounts).forEach(function(g){
+    var channelName=g.channel?g.channel.name:g.provider;
+    h+='<div class="sec-t" style="margin-top:14px">'+trEsc(channelName)+' <span style="color:var(--txt-3);font-size:11px">'+g.accounts.length+' 个</span></div>';
+    g.accounts.forEach(function(row){
+      var a=row.account, i=row.index;
+      h+='<label class="mm-row" style="gap:8px;align-items:flex-start"><input type="checkbox" data-tr-export="'+i+'">'
+        +'<span style="flex:1;min-width:0"><span style="display:block;font-size:12px;word-break:break-all">'+trEsc(a.nickname||a.id)+'</span>'
+        +'<span style="font-size:10px;color:var(--txt-3)">'+trEsc(a.provider)+(a.hasCredential?'':' · 缺少凭据')+(a.expired?' · 可能已过期':'')+'</span></span></label>';
+    });
   });
   box.innerHTML=h||'<div class="sec-d">没有可导出的账号</div>';
 };
@@ -6187,10 +6235,14 @@ window.trPreview = function(){
 };
 window.trRenderImport = function(){
   var box=document.getElementById('trImportList'), h='';
-  ((window.TR.preview&&window.TR.preview.accounts)||[]).forEach(function(a,i){
-    h+='<label class="mm-row" style="gap:8px;align-items:flex-start"><input type="checkbox" data-tr-import="'+i+'">'
-      +'<span style="flex:1;min-width:0"><span style="display:block;font-size:12px;word-break:break-all">'+trEsc(a.nickname||a.id)+'</span>'
-      +'<span style="font-size:10px;color:'+(a.conflict?'var(--warn)':'var(--txt-3)')+'">'+trEsc(a.provider)+(a.conflict?' · 本机已有': '')+(a.hasCredential?'':' · 缺少凭据')+(a.expired?' · 可能已过期':'')+'</span></span></label>';
+  window.trGroups((window.TR.preview&&window.TR.preview.accounts)||[]).forEach(function(g){
+    h+='<div class="sec-t" style="margin-top:14px">'+trEsc(g.channel?g.channel.name:g.provider)+' <span style="color:var(--txt-3);font-size:11px">'+g.accounts.length+' 个</span></div>';
+    g.accounts.forEach(function(row){
+      var a=row.account, i=row.index;
+      h+='<label class="mm-row" style="gap:8px;align-items:flex-start"><input type="checkbox" data-tr-import="'+i+'">'
+        +'<span style="flex:1;min-width:0"><span style="display:block;font-size:12px;word-break:break-all">'+trEsc(a.nickname||a.id)+'</span>'
+        +'<span style="font-size:10px;color:'+(a.conflict?'var(--warn)':'var(--txt-3)')+'">'+trEsc(a.provider)+(a.conflict?' · 本机已有': '')+(a.hasCredential?'':' · 缺少凭据')+(a.expired?' · 可能已过期':'')+'</span></span></label>';
+    });
   });
   box.innerHTML=h||'<div class="sec-d">账号包中没有可导入账号</div>';
 };
