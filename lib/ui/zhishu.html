@@ -6128,6 +6128,10 @@ window.addDk = function(){
 
 /* ---------------- 账号管理：选择性导出 / 预览后导入 ---------------- */
 window.TR = { exportAccounts: [], preview: null };
+/* ⚠️ 本文件有多个 <script> 块：其它块的 esc() 是局部函数，这里**不可直接调用**。
+   2026-12-01 真机/无头浏览器实测：接口已成功返回 25 个账号，但渲染时
+   ReferenceError: esc is not defined 被 trLoad 的 catch 误报成「接口没响应」。 */
+function trEsc(s){ return String(s).replace(/[&<>"']/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];}); }
 window.openTransferSheet = function(){ closeSheets(); window.trTab('export'); openSheet('transferSheet'); };
 window.trTab = function(tab){
   var imp = tab === 'import';
@@ -6143,15 +6147,16 @@ window.trLoad = function(){
   box.textContent='读取账号中…';
   return dshCall('/account-transfer/inventory',{timeout:60000}).then(function(d){
     window.TR.exportAccounts=(d&&d.accounts)||[];
-    window.trRenderExport();
+    try { window.trRenderExport(); }
+    catch (e) { box.textContent='账号列表渲染失败：'+String(e&&(e.message||e)); }
   }).catch(function(e){ box.textContent='读取失败：'+((e&&(e.msg||e.code))||'接口没响应'); });
 };
 window.trRenderExport = function(){
   var box=document.getElementById('trExportList'), h='';
   window.TR.exportAccounts.forEach(function(a,i){
     h+='<label class="mm-row" style="gap:8px;align-items:flex-start"><input type="checkbox" data-tr-export="'+i+'">'
-      +'<span style="flex:1;min-width:0"><span style="display:block;font-size:12px;word-break:break-all">'+esc(a.nickname||a.id)+'</span>'
-      +'<span style="font-size:10px;color:var(--txt-3)">'+esc(a.provider)+(a.hasCredential?'':' · 缺少凭据')+(a.expired?' · 可能已过期':'')+'</span></span></label>';
+      +'<span style="flex:1;min-width:0"><span style="display:block;font-size:12px;word-break:break-all">'+trEsc(a.nickname||a.id)+'</span>'
+      +'<span style="font-size:10px;color:var(--txt-3)">'+trEsc(a.provider)+(a.hasCredential?'':' · 缺少凭据')+(a.expired?' · 可能已过期':'')+'</span></span></label>';
   });
   box.innerHTML=h||'<div class="sec-d">没有可导出的账号</div>';
 };
@@ -6184,8 +6189,8 @@ window.trRenderImport = function(){
   var box=document.getElementById('trImportList'), h='';
   ((window.TR.preview&&window.TR.preview.accounts)||[]).forEach(function(a,i){
     h+='<label class="mm-row" style="gap:8px;align-items:flex-start"><input type="checkbox" data-tr-import="'+i+'">'
-      +'<span style="flex:1;min-width:0"><span style="display:block;font-size:12px;word-break:break-all">'+esc(a.nickname||a.id)+'</span>'
-      +'<span style="font-size:10px;color:'+(a.conflict?'var(--warn)':'var(--txt-3)')+'">'+esc(a.provider)+(a.conflict?' · 本机已有': '')+(a.hasCredential?'':' · 缺少凭据')+(a.expired?' · 可能已过期':'')+'</span></span></label>';
+      +'<span style="flex:1;min-width:0"><span style="display:block;font-size:12px;word-break:break-all">'+trEsc(a.nickname||a.id)+'</span>'
+      +'<span style="font-size:10px;color:'+(a.conflict?'var(--warn)':'var(--txt-3)')+'">'+trEsc(a.provider)+(a.conflict?' · 本机已有': '')+(a.hasCredential?'':' · 缺少凭据')+(a.expired?' · 可能已过期':'')+'</span></span></label>';
   });
   box.innerHTML=h||'<div class="sec-d">账号包中没有可导入账号</div>';
 };
