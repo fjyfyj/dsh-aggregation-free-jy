@@ -159,6 +159,7 @@ assert.equal(normalizeCombos([{ id: 'combo:x', name: 'x', models: [{ provider: '
   assert.equal(normalizeFirstTokenTimeout(null), 20_000, 'null 是「没设」，不是关闭');
   assert.equal(normalizeFirstTokenTimeout(undefined), 20_000);
   assert.equal(normalizeFirstTokenTimeout(''), 20_000);
+  assert.equal(normalizeFirstTokenTimeout('   '), 20_000, '空白串是「没设」，不是关闭');
   assert.equal(normalizeFirstTokenTimeout('abc'), 20_000);
   assert.equal(normalizeFirstTokenTimeout(-5), 20_000, '负秒非法，回默认');
   assert.equal(normalizeFirstTokenTimeout(200), 1000, '不足 1 秒夹到 1 秒');
