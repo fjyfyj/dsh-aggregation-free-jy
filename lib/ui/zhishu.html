@@ -1329,7 +1329,7 @@ html,body{height:100%;overflow:hidden}
   <!-- 底部动作条 -->
   <div class="dock">
     <div class="dbtn on" onclick="toast('总览')"><span class="material-icons">grid_view</span>总览</div>
-    <div class="dbtn" onclick="openDetail('usage')"><span class="material-icons">receipt_long</span>详情</div>
+    <div class="dbtn" onclick="openDetail('credits')"><span class="material-icons">receipt_long</span>详情</div>
     <div class="dbtn" onclick="window.openLogSheet()"><span class="material-icons">receipt_long</span>日志</div>
     <div class="dbtn" onclick="openSheet('routeSheet')"><span class="material-icons">alt_route</span>链路</div>
   </div>
@@ -3963,7 +3963,7 @@ if(CHANNELS.length){
     return true;
   };
 
-  var DT='usage', DR=1, RFROM={1:1,7:7,30:30,all:99};
+  var DT='credits', DR=1, RFROM={1:1,7:7,30:30,all:99};
   var CUS=null;                  /* 自定义区间：{f:起始日索引,t:结束日索引,label:'11/10 - 11/20'} */
   var ORDER=['credits','claim','usage'];
   var LN='all';                  /* 用量来源：all 总用量 / local 本机 / lan 局域网 */
@@ -6665,7 +6665,7 @@ window.AUTH_TYPES = {
   apikey:   {label:'API Key',    icon:'vpn_key'},
   aksk:     {label:'AK / SK',    icon:'key'}
 };
-window.ADD = {ch:'qoder', mode:'browser', busy:false};
+window.ADD = {ch:'', mode:'browser', busy:false};
 
 /* 渠道没声明 auth 时的兜底：浏览器登录 + 粘贴凭据 */
 window.chAuth = function(c){
@@ -6691,7 +6691,10 @@ window.chAuth = function(c){
 };
 
 window.openAddSheet = function(ch){
+  /* 右上角加号不传渠道 ⇒ 默认总览第一个渠道；渠道卡上的加号仍只添加该渠道。
+     不再写死 qoder（它后面已拆成国际/中国版，旧 id 会匹配不到）。 */
   if(ch) window.ADD.ch = ch;
+  else if(CHANNELS.length) window.ADD.ch = CHANNELS[0].id;
   var c = null;
   CHANNELS.forEach(function(x){ if(x.id===window.ADD.ch) c=x; });
   var ms = c ? window.chAuth(c) : [{type:'browser'}];
