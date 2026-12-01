@@ -13,6 +13,7 @@ const port = probe.address().port;
 await new Promise((r) => probe.close(r));
 const calls = [];
 const bridge = {
+  async loginStatus(id) { return { ok: true, done: id === 'done', success: id !== 'bad', ...(id === 'bad' ? { error: '授权被拒绝' } : {}) }; },
   async transferInventory() { return { accounts: [{ id: 'a', provider: 'raccoon', nickname: 'n', hasCredential: true }] }; },
   async transferExport(body) { calls.push(['export', body]); return { ok: true, path: '/sdcard/Download/DSH-Go/accounts.json', accounts: 1 }; },
   async transferPreview(body) { calls.push(['preview', body]); return { ok: true, accounts: [{ id: 'a', conflict: true }] }; },
@@ -30,6 +31,12 @@ try {
   };
   const unauth = await fetch(`${base}/inventory`);
   assert.equal(unauth.status, 401);
+  const pending = await fetch(`${base.replace('/account-transfer', '/accounts')}/pending/login-status`, { headers: { 'x-device-key': key } });
+  assert.equal((await pending.json()).done, false);
+  const done = await fetch(`${base.replace('/account-transfer', '/accounts')}/done/login-status`, { headers: { 'x-device-key': key } });
+  assert.equal((await done.json()).success, true);
+  const bad = await fetch(`${base.replace('/account-transfer', '/accounts')}/bad/login-status`, { headers: { 'x-device-key': key } });
+  assert.equal((await bad.json()).success, false);
   const inv = await fetch(`${base}/inventory`, { headers: { 'x-device-key': key } });
   assert.equal(inv.status, 200);
   assert.equal((await inv.json()).accounts[0].provider, 'raccoon');

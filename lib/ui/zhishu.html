@@ -6698,10 +6698,10 @@ function addPersist(c, cred, extra){
            */
           window.ADD.pendingId = r.pendingId || '';
           window.ADD.loginUrl = r.loginUrl;
-          toast(r.msg || '已打开登录页，完成授权后会自动出现');
+          toast(r.msg || '已打开登录页，授权完成后会提示添加结果');
           if(window.__openUrl) window.__openUrl(r.loginUrl);
           else { try{ window.open(r.loginUrl,'_blank','noopener'); }catch(e){} }
-          if(window.startLoginWatch) window.startLoginWatch(c.id, (window.ACC[c.id]||[]).length);
+          if(window.startLoginWatch) window.startLoginWatch(c.id, (window.ACC[c.id]||[]).length, window.ADD.pendingId);
           addRender();
           return null;
         }
@@ -6842,38 +6842,66 @@ window.addSubmit = function(){
  * ⚠️ 最多问 40 次（≈100 秒）：超时就停，告诉用户「还没等到回调」，
  * 不无限轮询（那样会一直占着 HTTP 连接、也掩盖了真正的问题）。
  */
-window.startLoginWatch = function(chId, before){
+window.startLoginWatch = function(chId, before, pendingId){
   if(window.__loginWatchTimer) clearInterval(window.__loginWatchTimer);
-  var tries = 0;
+  var tries = 0, busy = false;
+  var startedAt = Date.now();
+  toast('等待授权完成…');
   window.__loginWatchTimer = setInterval(function(){
     tries += 1;
-    if(tries > 40){
-      clearInterval(window.__loginWatchTimer);
-      window.__loginWatchTimer = null;
-      toast('还没等到授权结果：确认浏览器里点过「同意」，或试试抽屉里的「粘贴回调地址」');
+    if(tries > 80){
+      clearInterval(window.__loginWatchTimer); window.__loginWatchTimer = null;
+      toast('还没等到授权结果：可在添加账号抽屉里手动粘贴回调地址');
       return;
     }
-    if(!(window.API_LIVE && window.API_LIVE())) { clearInterval(window.__loginWatchTimer); window.__loginWatchTimer=null; return; }
-    window.dshCall('/channels').then(function(d){
-      var arr=(d&&d.channels)||[];
-      var hit=null;
+    if(busy) return;
+    if(!(window.API_LIVE && window.API_LIVE())){ clearInterval(window.__loginWatchTimer); window.__loginWatchTimer=null; return; }
+    busy = true;
+    // 有 accountId 时以「凭据已落库」为权威；没有时退回账号数增加（旧渠道兼容）。
+    var task = pendingId
+      ? window.dshCall('/accounts/'+encodeURIComponent(pendingId)+'/login-status',{timeout:60000})
+      : window.dshCall('/channels');
+    task.then(function(d){
+      if(pendingId){
+        if(!d || d.ok===false) return;
+        if(!d.done) return;
+        var ok=d.success!==false;
+        clearInterval(window.__loginWatchTimer); window.__loginWatchTimer=null;
+        if(ok){
+          window.curChannel=chId;
+          if(window.renderTabs) renderTabs();
+          if(window.renderAccounts) window.renderAccounts(chId);
+          if(window.renderChannelCard) window.renderChannelCard(chId);
+          toast('账号添加成功：'+(((window.ACC&&window.ACC[chId])||[]).length)+' 个账号');
+          if(window.refreshAll) window.refreshAll(true);
+        }else{
+          toast('账号添加失败：'+(d.error||d.msg||'授权未完成，请重试'));
+        }
+        return;
+      }
+      var arr=(d&&d.channels)||[], hit=null;
       for(var i=0;i<arr.length;i++){ if(arr[i].id===chId){ hit=arr[i]; break; } }
       if(!hit) return;
       var now=(hit.accounts||[]).length;
       if(now>before){
-        clearInterval(window.__loginWatchTimer);
-        window.__loginWatchTimer = null;
+        clearInterval(window.__loginWatchTimer); window.__loginWatchTimer=null;
         if(window.applyChannels) window.applyChannels(arr);
-        window.curChannel = chId;
+        window.curChannel=chId;
         if(window.renderTabs) renderTabs();
         if(window.renderAccounts) window.renderAccounts(chId);
         if(window.renderChannelCard) window.renderChannelCard(chId);
         if(window.syncAccountCount) window.syncAccountCount();
         if(window.refreshAll) window.refreshAll(true);
-        toast('登录成功：'+hit.name+' 新增 '+now+' 个账号');
+        toast('账号添加成功：'+hit.name+' 现在共 '+now+' 个账号');
       }
-    }).catch(function(){ /* 单次失败忽略，下一轮再问 */ });
-  }, 2500);
+    }).catch(function(){
+      // 单次网络抖动继续等；但后端明确失败或超时必须让用户知道，不能无感。
+      if(Date.now()-startedAt>180000){
+        clearInterval(window.__loginWatchTimer); window.__loginWatchTimer=null;
+        toast('等待授权结果超时，请重新添加或手动粘贴回调地址');
+      }
+    }).finally(function(){ busy=false; });
+  }, 1500);
 };
 
 window.addOpenLogin = function(){
@@ -6892,7 +6920,7 @@ window.addOpenLogin = function(){
         if(window.__openUrl) window.__openUrl(r.loginUrl);
         addRender();
         /* 登好了会自动出现：轮询后端账号数（不再弹「粘贴回调」） */
-        if(window.startLoginWatch) window.startLoginWatch(c.id, (window.ACC[c.id]||[]).length);
+        if(window.startLoginWatch) window.startLoginWatch(c.id, (window.ACC[c.id]||[]).length, window.ADD.pendingId);
         return;
       }
       if(r && r.ok===false){ toast(r.msg || '这个渠道开不了登录页'); addRender(); return; }
