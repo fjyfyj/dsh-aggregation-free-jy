@@ -4819,7 +4819,10 @@ if(CHANNELS.length){
         +'<input type="number" min="0" max="600" step="1" value="'+Math.round((r.firstTokenTimeoutMs??20000)/1000)+'" '
           +'style="width:64px;background:rgba(255,255,255,.06);border:1px solid var(--line-2);border-radius:9px;color:var(--txt);padding:6px 8px" '
           +'title="多少秒没出首字就切换下一渠道；0 表示关闭" onchange="window.setRouteFirstTokenTimeout('+ci+',this.value)">'
-        +'<span style="font-size:11px;color:var(--txt-3)">秒 · 0 关闭</span></div>'
+        +'<span style="font-size:11px;color:var(--txt-3)">秒 · 0 关闭</span>'
+        +'<span class="rt-act" style="margin-left:10px" onclick="window.toggleRouteAdv('+ci+')">'
+          +'<span class="material-icons">tune</span>'+(r.__adv?'收起高级':'高级模式')+'</span></div>'
+        +(r.__adv?window.__rtAdvHtml(ci,r):'')
         +(window.__rtProgressHtml?window.__rtProgressHtml(ci,r):'');
       h+='</div></div>';
     });
@@ -4915,6 +4918,10 @@ if(CHANNELS.length){
            true ⇒ 临期烧完就停，不用永久额度；false（默认）⇒ 临期用完回落永久。 */
         expiryOnly: r.expiryOnly === true,
         firstTokenTimeoutMs: Number.isFinite(Number(r.firstTokenTimeoutMs)) ? Number(r.firstTokenTimeoutMs) : 20000,
+        /* 高级模式三字段（用户 2026-12-02 要求），缺省值即「推荐模式」的行为 */
+        rankCacheMs: Number.isFinite(Number(r.rankCacheMs)) ? Number(r.rankCacheMs) : 600000,
+        lockRounds: Number.isFinite(Number(r.lockRounds)) ? Number(r.lockRounds) : 3,
+        demoteOnError: r.demoteOnError !== false,
         steps:(r.steps||[]).map(function(st){ return {ch:st.ch, m:st.m}; })});
     });
     if(builtin && typeof builtin==='object') window.LUCKY_ON = builtin.on === true;
@@ -5289,6 +5296,82 @@ if(CHANNELS.length){
     toast(ms===0?'「'+r.name+'」已关闭首字超时':'「'+r.name+'」首字 '+Math.round(ms/1000)+' 秒未出就换渠道');
   };
 
+  /* ═══ 高级模式（用户 2026-12-02 要求）═══════════════════════════════════
+     默认「推荐模式」= 三个默认值，行为与之前一致：
+       rankCacheMs 10 分钟 · lockRounds 3 轮 · demoteOnError 开
+     高级模式把它们摊开让用户调。开合状态只存前端（r.__adv），不落盘。 */
+
+  window.toggleRouteAdv=function(ci){
+    var r=ROUTES[ci]; if(!r) return;
+    r.__adv=!r.__adv;
+    render();
+  };
+
+  /* 高级面板的 HTML（挂在 __rtAdvHtml 上供渲染处调用）。 */
+  window.__rtAdvHtml=function(ci,r){
+    var cacheMin=Math.round((r.rankCacheMs==null?600000:r.rankCacheMs)/60000);
+    var lockR=r.lockRounds==null?3:r.lockRounds;
+    var demote=r.demoteOnError!==false;
+    var rowStyle='display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap';
+    var inp='width:64px;background:rgba(255,255,255,.06);border:1px solid var(--line-2);'
+      +'border-radius:9px;color:var(--txt);padding:6px 8px';
+    var hint='font-size:11px;color:var(--txt-3)';
+    return '<div style="margin-top:8px;padding:10px 12px;border:1px dashed var(--line-2);border-radius:12px">'
+      +'<div style="font-size:12px;color:var(--txt-2);margin-bottom:2px">高级模式 · 调不好可以点上面的「高级模式」收起</div>'
+      /* 排序缓存 */
+      +'<div style="'+rowStyle+'">'
+        +'<span class="rt-act" style="cursor:default">排序缓存</span>'
+        +'<input type="number" min="0" max="60" step="1" value="'+cacheMin+'" style="'+inp+'" '
+          +'title="按临期排序的结果缓存多久；期间候选顺序不变，避免两个渠道来回跳。0 = 每轮重算" '
+          +'onchange="window.setRouteRankCache('+ci+',this.value)">'
+        +'<span style="'+hint+'">分钟 · 0 = 每轮重排</span></div>'
+      /* 锁定轮数 */
+      +'<div style="'+rowStyle+'">'
+        +'<span class="rt-act" style="cursor:default">成功后锁定</span>'
+        +'<input type="number" min="0" max="50" step="1" value="'+lockR+'" style="'+inp+'" '
+          +'title="某个渠道正常输出后，接下来几轮继续用它、不换模型。0 = 不锁定" '
+          +'onchange="window.setRouteLockRounds('+ci+',this.value)">'
+        +'<span style="'+hint+'">轮 · 0 = 不锁定（每轮都可能换）</span></div>'
+      /* 报错排后 */
+      +'<div style="'+rowStyle+'">'
+        +'<span class="rt-act" style="cursor:default">报错排后</span>'
+        +'<span class="rt-act" onclick="window.setRouteDemoteOnError('+ci+','+(demote?'false':'true')+')" '
+          +'style="cursor:pointer;color:'+(demote?'var(--good,#3fb950)':'var(--txt-3)')+'">'
+          +'<span class="material-icons">'+(demote?'check_box':'check_box_outline_blank')+'</span>'
+          +'已开启</span>'
+        +'<span style="'+hint+'">报错的渠道立即排到后面并冷却，不会每轮重撞</span></div>'
+      +'</div>';
+  };
+
+  /* 把高级字段写回后端（与首字超时同一条保存通路）。 */
+  window.__advSave=function(ci,patch,okMsg){
+    var r=ROUTES[ci]; if(!r) return;
+    if(!(window.API_LIVE && window.API_LIVE())){ toast('未接接口，改不了'); render(); return; }
+    Object.keys(patch).forEach(function(k){ r[k]=patch[k]; });
+    window.__routesSave(ci,patch);
+    toast('「'+r.name+'」'+okMsg);
+  };
+
+  window.setRouteRankCache=function(ci,value){
+    var mins=Number(value);
+    if(!Number.isFinite(mins) || mins<0 || mins>60){ toast('请填 0–60 分钟'); render(); return; }
+    var ms=mins===0?0:Math.round(mins*60000);
+    window.__advSave(ci,{rankCacheMs:ms},
+      ms===0?'排序改为每轮重算':'排序缓存 '+Math.round(ms/60000)+' 分钟（期间顺序不变）');
+  };
+
+  window.setRouteLockRounds=function(ci,value){
+    var n=Number(value);
+    if(!Number.isFinite(n) || n<0 || n>50){ toast('请填 0–50 轮'); render(); return; }
+    var rounds=Math.trunc(n);
+    window.__advSave(ci,{lockRounds:rounds},
+      rounds===0?'不再锁定（每轮重新选）':'正常输出后锁定 '+rounds+' 轮不换模型');
+  };
+
+  window.setRouteDemoteOnError=function(ci,on){
+    window.__advSave(ci,{demoteOnError:!!on},on?'报错渠道会排到后面':'报错渠道不再自动排后');
+  };
+
   /* 内置「幸运儿」链路的开关：真调后端切 aggregate 选号口径（expiry ↔ manual） */
   window.toggleLucky=function(on){
     if(!(window.API_LIVE && window.API_LIVE())){ toast('未接接口，改不了'); return; }
@@ -5330,7 +5413,8 @@ if(CHANNELS.length){
      */
     var stepFail=null;
     var jobs=[];
-    if(!patch || !Object.keys(patch).length || Object.keys(patch).some(function(k){return k!=='firstTokenTimeoutMs';}))
+    var PATCH_ONLY=['firstTokenTimeoutMs','rankCacheMs','lockRounds','demoteOnError'];
+    if(!patch || !Object.keys(patch).length || Object.keys(patch).some(function(k){return PATCH_ONLY.indexOf(k)<0;}))
     jobs.push(window.dshCall('/routes/'+encodeURIComponent(r.id)+'/steps',
       {method:'PUT',body:{steps:steps}})
       .then(function(d){ if(d && d.ok===false){ stepFail=d.msg||d.code||'保存被拒绝'; } return d; })

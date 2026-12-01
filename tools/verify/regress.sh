@@ -68,6 +68,8 @@ case "$ftout" in *✓*) say "first-token-timeout.mjs（首字超时）" "✓";; 
 qnout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 30 node dsh-providers-jy/tools/verify/quota-notice.mjs 2>&1 | tail -1)
 case "$qnout" in *✓*) say "quota-notice.mjs（额度文案改道）" "✓";; *) say "quota-notice.mjs（额度文案改道）" "✗ $qnout"; fail=1;; esac
 eaout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 30 node dsh-providers-jy/tools/verify/empty-answer.mjs 2>&1 | tail -1)
+rvout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 40 node dsh-providers-jy/tools/verify/route-advanced.mjs 2>&1 | tail -1)
+case "$rvout" in *✓*) say "route-advanced.mjs（高级模式）" "✓";; *) say "route-advanced.mjs（高级模式）" "✗ $rvout"; fail=1;; esac
 case "$eaout" in *✓*) say "empty-answer.mjs（空回答改道）" "✓";; *) say "empty-answer.mjs（空回答改道）" "✗ $eaout"; fail=1;; esac
 # 聚合派发：要解析 @deepseek-ai/dsh-llm（LlmError），同样在隔离根下跑。
 aout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/aggregate-dispatch.mjs 2>&1 | tail -1)
