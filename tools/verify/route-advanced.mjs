@@ -180,4 +180,66 @@ const okStream = async function* () {
   assert.equal(await run(), 'loomy', '关闭缓存后立刻按新临期重排');
 }
 
+// ── 8) 命中排序缓存时，冷却中的候选仍必须被剔除 ─────────────────────────
+//   守的是 2026-12-02 实测抓到的缺陷：命中缓存的分支直接 sort 返回、不过滤
+//   `UNUSABLE` ⇒ 冷却中的渠道照样被派发（「报错排后」在这条路上失效）。
+{
+  let aExpiry = 1_000;
+  let bExpiry = 2_000;
+  const { adapter } = makeAdapter({
+    order: 'expiry', lockRounds: 0, rankCacheMs: 600_000,
+    models: [{ provider: 'buddy', model: 'm1' }, { provider: 'loomy', model: 'm2' }],
+  }, okStream);
+  adapter.options.expiryProbe = async (provider) => (provider === 'buddy' ? aExpiry : bExpiry);
+  const first = await adapter.candidatesFor('combo:x');
+  assert.deepEqual(first.targets.map((t) => t.provider), ['buddy', 'loomy'], '初始两家人都在');
+
+  // 给 loomy 记一条 15 分钟冷却，然后让它「排序更早」——若缓存命中路径不过滤，它会回到首位。
+  adapter.failureMemory.set('loomy\u0000m2', Date.now() + 900_000);
+  aExpiry = 5_000;
+  bExpiry = 1_000;
+  adapter.choiceCache.clear();
+  const second = await adapter.candidatesFor('combo:x');
+  assert.deepEqual(second.targets.map((t) => t.provider), ['buddy'],
+    '冷却中的候选必须被剔除，哪怕排序缓存命中');
+}
+
+// ── 9) demoteOnError 必须**真的**控制冷却写入（不能是假开关） ──────────
+//   守的是 2026-12-02 实测抓到的形态：字段与 UI 都有，dispatch 却从不读它
+//   ⇒ 开关开不动，面板与行为分叉。
+{
+  const runTwice = async (demote) => {
+    const calls = [];
+    const adapter = new AggregateAdapter({ logger: { warn() {} } }, {
+      comboStore: { load: () => [] }, now: () => Date.now(),
+      accountPool: { async getAvailableAccount() { return null; } }, // 所有账号都坏
+    });
+    adapter.catalog = [{ id: 'combo:x', strategy: 'fallback', order: 'manual',
+      demoteOnError: demote, lockRounds: 0, rankCacheMs: 0,
+      models: [{ provider: 'bad', model: 'm1' }, { provider: 'ok', model: 'm2' }] }];
+    adapter.ctx = { logger: { warn() {}, info() {}, error() {} }, llm: { stream(r) {
+      calls.push(r.provider);
+      return (async function* () {
+        if (r.provider === 'bad') {
+          yield { type: 'finish', reason: { kind: 'error', failure: { message: '所有账号均不可用', code: 'QUOTA_EXCEEDED' } } };
+          return;
+        }
+        yield { type: 'text-delta', index: 0, text: 'ok' };
+        yield { type: 'finish', reason: { kind: 'stop' } };
+      })();
+    } } };
+    const T = [target('bad', 'm1'), target('ok', 'm2')];
+    await drain(adapter.dispatch(T, { messages: [] }, 'combo:x'));
+    calls.length = 0;
+    await drain(adapter.dispatch(T, { messages: [] }, 'combo:x'));
+    return { calls, memory: adapter.failureMemory.size };
+  };
+  const on = await runTwice(true);
+  assert.deepEqual(on.calls, ['ok'], '开启时应记冷却，第二轮直接跳过坏渠道');
+  assert.equal(on.memory, 1);
+  const off = await runTwice(false);
+  assert.deepEqual(off.calls, ['bad', 'ok'], '关闭时不记冷却，坏渠道每轮都会被重撞（用户自己选的）');
+  assert.equal(off.memory, 0);
+}
+
 console.log('route-advanced ✓');
