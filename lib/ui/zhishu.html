@@ -986,7 +986,13 @@ html.sheet-open,html.sheet-open body{overflow:hidden!important;overscroll-behavi
 .claim-link{display:flex;align-items:center;gap:4px;margin-top:9px;font-size:11px;color:var(--txt-3);cursor:pointer}
 .claim-link .material-icons{font-size:13px}
 .claim-link b{color:var(--txt-2);font-weight:600}
-.account-notice{position:fixed;top:calc(12px + var(--safe-top));left:50%;transform:translateX(-50%);
+/* ⚠️ **位置从「顶端」改成「页面中间」**（用户 2026-12-01：「你把它的那个添加成功的
+   那个提示移到页面中间呀」）。
+   原来贴在 `top: calc(12px + var(--safe-top))` ⇒ 压在状态栏/标题栏下面，
+   既挡视线又和页面内容抢位置。
+   ⇒ 改为严格垂直居中：`top:50%` + `translate(-50%,-50%)`。
+   ⚠️ 宽高仍按原样（`width:calc(100% - 24px)` / `max-width:396px`），不改动内容布局。 */
+.account-notice{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
   width:calc(100% - 24px);max-width:396px;z-index:120;opacity:0;pointer-events:none;transition:.2s}
 .account-notice.show{opacity:1;pointer-events:auto}
 .account-notice .an-card{display:flex;align-items:center;gap:10px;padding:12px;border-radius:16px;
