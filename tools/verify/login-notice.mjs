@@ -10,10 +10,11 @@ assert.ok(start > 0 && end > start);
 
 function harness(replies) {
   let tick;
-  const toasts = [], calls = [];
+  const toasts = [], calls = [], notices = [];
   const context = vm.createContext({
     window: { ACC: { raccoon: [] }, API_LIVE: () => true,
-      dshCall(path) { calls.push(path); return Promise.resolve(replies.shift()); },
+      dshCall(path) { calls.push(path); return path.includes('login-status') ? Promise.resolve(replies.shift()) : (replies.length ? Promise.resolve(replies.shift()) : Promise.resolve({ channels: [] })); },
+      accountSuccess(channel, account) { notices.push({ channel, account }); },
       refreshAll() {}, renderAccounts() {}, renderTabs() {}, renderChannelCard() {},
     },
     setInterval(fn) { tick = fn; return 1; }, clearInterval() { tick = null; },
@@ -21,7 +22,7 @@ function harness(replies) {
     renderTabs() {}, renderAccounts() {}, renderChannelCard() {}, applyChannels() {}, syncAccountCount() {},
   });
   vm.runInContext(html.slice(start, end), context);
-  return { context, toasts, calls, tick: () => tick() };
+  return { context, toasts, calls, notices, tick: () => tick() };
 }
 
 // 占位/等待中不提示；只有 done:true 才提示成功。
@@ -33,7 +34,7 @@ function harness(replies) {
   assert.ok(!h.toasts.some((t) => t.includes('添加成功')));
   h.tick();
   await new Promise(setImmediate);
-  assert.ok(h.toasts.some((t) => t.includes('账号添加成功')), '真正落库必须明确提示');
+  assert.equal(h.notices.length, 1, '真正落库必须写入持久成功通知');
   assert.match(h.calls[0], /acc-1\/login-status$/);
 }
 // 终态失败必须报失败，不能无感。
@@ -50,6 +51,6 @@ function harness(replies) {
   h.context.window.startLoginWatch('raccoon', 0, '');
   h.tick();
   await new Promise(setImmediate);
-  assert.ok(h.toasts.some((t) => t.includes('账号添加成功')));
+  assert.equal(h.notices.length, 1);
 }
 console.log('login-notice ✓');

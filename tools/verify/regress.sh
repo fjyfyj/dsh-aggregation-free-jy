@@ -48,6 +48,9 @@ for t in capability-probe.mjs capability-probe-concurrency.mjs probe-progress.mj
 done
 eout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/probe-ndjson-e2e.mjs 2>&1 | tail -1)
 case "$eout" in PASS*) say "probe-ndjson-e2e.mjs（真实网关）" "✓";; *) say "probe-ndjson-e2e.mjs（真实网关）" "✗ $eout"; fail=1;; esac
+# 账号成功通知：持久保留、可手动关闭、刷新不丢。
+nout=$(timeout 30 node "$JY/tools/verify/account-notice.mjs" 2>&1 | tail -1)
+case "$nout" in *✓*) say "account-notice.mjs（持久成功通知）" "✓";; *) say "account-notice.mjs（持久成功通知）" "✗ $nout"; fail=1;; esac
 # 授权完成提示：占位不算成功，凭据落库后明确提示，失败也要说。
 lout=$(timeout 30 node "$JY/tools/verify/login-notice.mjs" 2>&1 | tail -1)
 case "$lout" in *✓*) say "login-notice.mjs（授权结果提示）" "✓";; *) say "login-notice.mjs（授权结果提示）" "✗ $lout"; fail=1;; esac

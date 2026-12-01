@@ -986,6 +986,20 @@ html.sheet-open,html.sheet-open body{overflow:hidden!important;overscroll-behavi
 .claim-link{display:flex;align-items:center;gap:4px;margin-top:9px;font-size:11px;color:var(--txt-3);cursor:pointer}
 .claim-link .material-icons{font-size:13px}
 .claim-link b{color:var(--txt-2);font-weight:600}
+.account-notice{position:fixed;top:calc(12px + var(--safe-top));left:50%;transform:translateX(-50%);
+  width:calc(100% - 24px);max-width:396px;z-index:120;opacity:0;pointer-events:none;transition:.2s}
+.account-notice.show{opacity:1;pointer-events:auto}
+.account-notice .an-card{display:flex;align-items:center;gap:10px;padding:12px;border-radius:16px;
+  background:rgba(12,25,29,.97);border:1px solid rgba(52,211,153,.5);box-shadow:0 12px 40px rgba(0,0,0,.45);
+  backdrop-filter:blur(16px);flex-wrap:wrap}
+.account-notice .an-ic{width:34px;height:34px;flex:none;border-radius:11px;display:flex;align-items:center;justify-content:center;
+  color:#5ee0b0;background:rgba(52,211,153,.14)}
+.account-notice .an-body{flex:1;min-width:0}.account-notice .an-body b{font-size:13px;color:#d9fff1}
+.account-notice .an-name{font-size:12px;color:var(--txt);margin-top:2px;word-break:break-all}
+.account-notice .an-meta{font-size:10px;color:var(--txt-3);margin-top:2px}
+.account-notice .an-x{width:28px;height:28px;border:none;border-radius:9px;background:rgba(255,255,255,.06);color:var(--txt-2);cursor:pointer}
+.account-notice .an-ok{width:100%;padding:8px;border-radius:10px;border:1px solid rgba(52,211,153,.35);
+  background:rgba(52,211,153,.12);color:#8ef0c8;font-size:12px;font-weight:700;cursor:pointer}
 .toast{
   position:fixed;top:52%;left:50%;transform:translate(-50%,-50%);z-index:99;
   padding:11px 22px;border-radius:12px;background:rgba(10,14,26,.92);color:#fff;font-size:13px;
@@ -1661,6 +1675,8 @@ html,body{height:100%;overflow:hidden}
 </div>
 
 <div class="toast" id="toast"></div>
+<!-- 账号添加结果：持久通知，直到用户手动关闭；刷新/返回页面仍保留。 -->
+<div class="account-notice" id="accountNotice" role="status" aria-live="polite"></div>
 
 <script>
 function toast(msg){
@@ -1668,6 +1684,44 @@ function toast(msg){
   t.textContent=msg;t.classList.add('show');
   clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('show')},1800);
 }
+/* 账号添加成功的持久提示：localStorage 落盘，手动点「已知晓」/打叉才移除。
+   用户授权时人在浏览器，短 toast 回来时早已消失，故成功结果必须能等用户回来。 */
+window.ACCOUNT_NOTICE_KEY='fjy.accountAddedNotices.v1';
+window.accountNoticeRead=function(){
+  try{var a=JSON.parse(localStorage.getItem(window.ACCOUNT_NOTICE_KEY)||'[]');return Array.isArray(a)?a:[];}catch(e){return [];}
+};
+window.accountNoticeWrite=function(rows){
+  try{localStorage.setItem(window.ACCOUNT_NOTICE_KEY,JSON.stringify(rows.slice(-20)));}catch(e){}
+  window.accountNoticeRender();
+};
+window.accountSuccess=function(chName, accountName){
+  var rows=window.accountNoticeRead();
+  var name=String(accountName||'').trim();
+  rows.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+    channel:String(chName||''),account:name,at:Date.now()});
+  window.accountNoticeWrite(rows);
+};
+window.accountNoticeDismiss=function(id){
+  window.accountNoticeWrite(window.accountNoticeRead().filter(function(x){return x.id!==id;}));
+};
+window.accountNoticeRender=function(){
+  var box=document.getElementById('accountNotice'); if(!box) return;
+  var rows=window.accountNoticeRead();
+  if(!rows.length){box.className='account-notice';box.innerHTML='';return;}
+  var n=rows[rows.length-1];
+  box.className='account-notice show';
+  box.innerHTML='<div class="an-card"><div class="an-ic"><span class="material-icons">check_circle</span></div>'
+    +'<div class="an-body"><b>账号添加成功</b><div class="an-name"></div>'
+    +'<div class="an-meta"></div></div>'
+    +'<button class="an-x" type="button" aria-label="关闭"><span class="material-icons">close</span></button>'
+    +'<button class="an-ok" type="button">已知晓</button></div>';
+  box.querySelector('.an-name').textContent=[n.channel,n.account].filter(Boolean).join(' · ')||'账号已添加';
+  box.querySelector('.an-meta').textContent=rows.length>1?'还有 '+(rows.length-1)+' 条添加成功记录':'已保存，可随时关闭';
+  box.querySelector('.an-x').onclick=function(){window.accountNoticeDismiss(n.id);};
+  box.querySelector('.an-ok').onclick=function(){window.accountNoticeDismiss(n.id);};
+};
+window.accountNoticeRender();
+
 function selectChannel(p, tabEl){
   document.querySelectorAll('.tab').forEach(function(x){x.classList.remove('active')});
   if(tabEl){ tabEl.classList.add('active'); }
@@ -6679,7 +6733,7 @@ function addPersist(c, cred, extra){
     if(window.renderAccounts) window.renderAccounts(c.id);
     if(window.renderChannelCard) window.renderChannelCard(c.id);
     if(window.syncAccountCount) window.syncAccountCount();
-    toast('已加入 '+c.name+'：'+(window.ACC[c.id]||[]).length+' 个账号');
+    window.accountSuccess(c.name, a&&a.name);
     if(window.refreshAll) window.refreshAll(true);
   };
   if(window.DSH_API && window.DSH_API.base){
@@ -6793,6 +6847,7 @@ window.openCallbackPrompt = function(chId, loginUrl, pendingId, hint){
         .then(function(d){
           if(d && d.ok===false) throw {msg:d.msg||d.code};
           toast('已提交，正在回读账号…');
+          if(window.startLoginWatch && !window.__loginWatchTimer) window.startLoginWatch(window.ADD.ch,(window.ACC&&window.ACC[window.ADD.ch]||[]).length,pid);
           var b=document.getElementById('cbPromptBox'); if(b) b.style.display='none';
           setTimeout(function(){ if(window.refreshAll) window.refreshAll(true); }, 2000);
         })
@@ -6872,7 +6927,11 @@ window.startLoginWatch = function(chId, before, pendingId){
           if(window.renderTabs) renderTabs();
           if(window.renderAccounts) window.renderAccounts(chId);
           if(window.renderChannelCard) window.renderChannelCard(chId);
-          toast('账号添加成功：'+(((window.ACC&&window.ACC[chId])||[]).length)+' 个账号');
+          window.dshCall('/channels').then(function(d){
+            var hit=((d&&d.channels)||[]).filter(function(x){return x.id===chId;})[0];
+            var found=((hit&&hit.accounts)||[]).filter(function(x){return x.id===pendingId;})[0];
+            window.accountSuccess(hit?hit.name:chId,found?found.name:'');
+          }).catch(function(){window.accountSuccess(chId,'');});
           if(window.refreshAll) window.refreshAll(true);
         }else{
           toast('账号添加失败：'+(d.error||d.msg||'授权未完成，请重试'));
@@ -6892,7 +6951,8 @@ window.startLoginWatch = function(chId, before, pendingId){
         if(window.renderChannelCard) window.renderChannelCard(chId);
         if(window.syncAccountCount) window.syncAccountCount();
         if(window.refreshAll) window.refreshAll(true);
-        toast('账号添加成功：'+hit.name+' 现在共 '+now+' 个账号');
+        var added=(hit.accounts||[]).slice(-1)[0];
+        window.accountSuccess(hit.name,added&&added.name);
       }
     }).catch(function(){
       // 单次网络抖动继续等；但后端明确失败或超时必须让用户知道，不能无感。
