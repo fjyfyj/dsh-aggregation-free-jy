@@ -101,6 +101,9 @@ case "$xout" in PASS*) say "xlh-token-fallback.mjs（小力孩登录兜底）" "
 # 目录缓存：适配器继承 LlmAdapter，同样要在隔离根下跑。
 cout2=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/catalog-cache.mjs 2>&1 | tail -1)
 case "$cout2" in PASS*) say "catalog-cache.mjs（目录缓存）" "✓";; *) say "catalog-cache.mjs（目录缓存）" "✗ $cout2"; fail=1;; esac
+# 肖恩/小力孩工具调用透传：body 必须含 OpenAI function 信封，工具调用帧可被消费。
+ttout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/toter-tools.mjs 2>&1 | tail -1)
+case "$ttout" in PASS*) say "toter-tools.mjs（工具透传）" "✓";; *) say "toter-tools.mjs（工具透传）" "✗ $ttout"; fail=1;; esac
 # 签到判定（workbuddy 国际版 10001 = 活动未开启，不是已签到）。credits.js 链上 import 了 buddy.js，故在隔离根下跑。
 wout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/workbuddy-inactive.mjs 2>&1 | tail -1)
 case "$wout" in PASS*) say "workbuddy-inactive.mjs（活动未开启）" "✓";; *) say "workbuddy-inactive.mjs（活动未开启）" "✗ $wout"; fail=1;; esac
