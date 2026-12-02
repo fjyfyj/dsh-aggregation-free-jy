@@ -43,7 +43,7 @@ echo "== 5. 真测能力 / 进度（行为用例）=="
 # 前三组只依赖 node 内置模块，直接跑；最后一组起真实网关、要解析 @deepseek-ai peer，
 # 故必须在隔离根下、按相对路径导入（与第 2 步同一个副本）。
 for t in capability-probe.mjs capability-probe-concurrency.mjs probe-progress.mjs toter-cookie.mjs account-error-render.mjs rate-limit-ui.mjs kv-wrap.mjs claim-inactive-hint.mjs; do
-  out=$(timeout 60 node "$JY/tools/verify/$t" 2>&1 | tail -1)
+  out=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node "dsh-providers-jy/tools/verify/$t" 2>&1 | tail -1)
   case "$out" in PASS*) say "$t" "✓";; *) say "$t" "✗ $out"; fail=1;; esac
 done
 eout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/probe-ndjson-e2e.mjs 2>&1 | tail -1)
@@ -107,6 +107,13 @@ case "$ttout" in PASS*) say "toter-tools.mjs（工具透传）" "✓";; *) say "
 # 签到判定（workbuddy 国际版 10001 = 活动未开启，不是已签到）。credits.js 链上 import 了 buddy.js，故在隔离根下跑。
 wout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/workbuddy-inactive.mjs 2>&1 | tail -1)
 case "$wout" in PASS*) say "workbuddy-inactive.mjs（活动未开启）" "✓";; *) say "workbuddy-inactive.mjs（活动未开启）" "✗ $wout"; fail=1;; esac
+# 2026-12-02 bug 清单修复：Kimi 组（账号/签到/UI）与 lead（account-pool）用 VM 隔离，不需隔离根依赖。
+krout=$(cd "$JY" && timeout 60 node --experimental-vm-modules tools/verify/fixer-kimi-regress.mjs 2>&1 | tail -1)
+case "$krout" in *"全部通过"*|*✓*) say "fixer-kimi-regress.mjs（账号/签到/UI）" "✓";; *) say "fixer-kimi-regress.mjs（账号/签到/UI）" "✗ $krout"; fail=1;; esac
+lout=$(cd "$JY" && timeout 60 node tools/verify/lead-account-pool.mjs 2>&1 | tail -1)
+case "$lout" in *✓*) say "lead-account-pool.mjs（封禁/标记清理）" "✓";; *) say "lead-account-pool.mjs（封禁/标记清理）" "✗ $lout"; fail=1;; esac
+g3out=$(cd "$JY" && timeout 120 node --experimental-vm-modules tools/verify/fixer-glm3-regress.mjs 2>&1 | tail -1)
+case "$g3out" in *"16/16"*) say "fixer-glm3-regress.mjs（网关/SSE 16 组）" "✓";; *) say "fixer-glm3-regress.mjs（网关/SSE 16 组）" "✗ $g3out"; fail=1;; esac
 alog=$(cd /tmp && timeout 120 node "$JY/tools/verify/apply-probe.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | grep '指纹' | sed 's/.*指纹: //')
 base=$(grep '指纹' "$JY/tools/verify/baseline/apply-log.v1.5.0.txt" 2>/dev/null | sed 's/.*指纹: //' || echo ebcdce2d4d43acec)
 [ -z "$base" ] && base=ebcdce2d4d43acec

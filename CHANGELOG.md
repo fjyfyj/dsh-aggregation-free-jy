@@ -1,5 +1,34 @@
 # 变更记录
 
+## 1.7.56 — 2026-12-02
+
+依照 `BUG审查清单-2026-12-02.md`，由三人团队并行修复（腾讯 Kimi / 魔塔 GLM-5.2 / lead）。
+
+### 高危
+- **H1** 肖恩签到失败被误判成「已签到」：改成只在明确错误码或整句成功文案判 already，其余含「已签/已领」的失败报文归 failed（会重试、如实告知）。
+- **H2** 封号账号面板显示绿灯：`accountStateOf` 改用真实字段 `policyBlockedAtMs` + `policyBlockedMessage`。
+- **H3** HTTP 桥重置按钮对封号账号无效：`accountReset` 追加清封禁 + 清限流字段，对齐 RPC 版语义。
+
+### 中危
+- **M1** 不合规 index 的工具分片无法合并：新增 `rawIndex → wireIndex` 稳定映射，同一调用的多个分片复用同一 wireIndex。
+- **M2** SSE 最后一帧无换行被丢弃：循环结束后 flush 残留 buffer；同时修掉前任引入的两个回归（重复 buffer 追加、handleDataLine 块级作用域）。
+- **M3** 网关 Chat 端 developer 角色漏过风控指纹改写：developer 分支与 system 分支同源。
+- **M4** 网关 Chat 流式丢工具参数权威值：block-end 用 `block.arguments` 覆盖 deltas 累加，空参补 `'{}'`。
+- **M5** 小力孩缺首块正文额度文案嗅探：照搬肖恩 sniff 缓冲，命中即换号。
+- **M6** 自动签到 `unretryableSlots` 从不落盘：save 序列化补该字段。
+- **M8** 网关目录缓存槽跨调用方泄漏：每次调用重置 `slot.providers` / `slot.onError`。
+- **M10** overview 冻结渠道账号计数与 total 矛盾：冻结渠道六项计数清零。
+- **低危A** reasoning 双字段空串屏蔽：取第一个 trim 后非空串。
+- **低危B** `data.error` 字符串形态退化成 unknown error：兼容字符串。
+- **低危C** 网关流式 catch 补 `normalizeUpstreamFailure` + `withSuggestion`（模型不存在翻 404）。
+- **低危D** `setAutoCheckin` intlWebSession 分支提前 return 吞掉同批次的 times/jitterMinutes。
+- **低危** `listAvailableCredentials` 漏排策略封禁账号；`expiryMarkedKeys` 在 clearModelRateLimits / sweep / removeAccount 三处同步清理。
+
+### 验证
+- 三个新增回归文件：`fixer-kimi-regress.mjs`（6 组）、`fixer-glm3-regress.mjs`（16 组）、`lead-account-pool.mjs`。
+- R1（round-robin / 徽标写入三处）经核对仍在，无回归。
+- 全量回归 all green，apply 行为指纹不变。
+
 ## 1.7.55 — 2026-12-02
 
 ### 修：命中排序缓存时不过滤冷却候选，「报错排后」在那条路上失效
