@@ -92,6 +92,8 @@ case "$rcx" in PASS*) say "raccoon-expiry.mjs（浣熊临期）" "✓";; *) say 
 # 「只用临期额度」开关。
 expr=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/expiry-only.mjs 2>&1 | tail -1)
 case "$expr" in PASS*) say "expiry-only.mjs（只用临期）" "✓";; *) say "expiry-only.mjs（只用临期）" "✗ $expr"; fail=1;; esac
+mrout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/mixed-reject-reasons.mjs 2>&1 | tail -1)
+case "$mrout" in *✓*) say "mixed-reject-reasons.mjs（候选全空说真话）" "✓";; *) say "mixed-reject-reasons.mjs（候选全空说真话）" "✗ $mrout"; fail=1;; esac
 # 路由链路轮转（round-robin / fallback）。
 rout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/round-robin.mjs 2>&1 | tail -1)
 case "$rout" in PASS*) say "round-robin.mjs（轮转策略）" "✓";; *) say "round-robin.mjs（轮转策略）" "✗ $rout"; fail=1;; esac
