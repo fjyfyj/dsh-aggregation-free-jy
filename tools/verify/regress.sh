@@ -100,6 +100,8 @@ case "$rout" in PASS*) say "round-robin.mjs（轮转策略）" "✓";; *) say "r
 # 小力孩登录态兜底推理（空 apiKey 不再被剔出池）。
 xout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/xlh-token-fallback.mjs 2>&1 | tail -1)
 case "$xout" in PASS*) say "xlh-token-fallback.mjs（小力孩登录兜底）" "✓";; *) say "xlh-token-fallback.mjs（小力孩登录兜底）" "✗ $xout"; fail=1;; esac
+xcd=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/xlh-cooldown.mjs 2>&1 | tail -1)
+case "$xcd" in *✓*) say "xlh-cooldown.mjs（小力孩报错冻结）" "✓";; *) say "xlh-cooldown.mjs（小力孩报错冻结）" "✗ $xcd"; fail=1;; esac
 # 目录缓存：适配器继承 LlmAdapter，同样要在隔离根下跑。
 cout2=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/catalog-cache.mjs 2>&1 | tail -1)
 case "$cout2" in PASS*) say "catalog-cache.mjs（目录缓存）" "✓";; *) say "catalog-cache.mjs（目录缓存）" "✗ $cout2"; fail=1;; esac
