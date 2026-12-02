@@ -106,6 +106,12 @@ case "$cout2" in PASS*) say "catalog-cache.mjs（目录缓存）" "✓";; *) say
 # 肖恩/小力孩工具调用透传：body 必须含 OpenAI function 信封，工具调用帧可被消费。
 ttout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/toter-tools.mjs 2>&1 | tail -1)
 case "$ttout" in PASS*) say "toter-tools.mjs（工具透传）" "✓";; *) say "toter-tools.mjs（工具透传）" "✗ $ttout"; fail=1;; esac
+trot=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/toter-rotation.mjs 2>&1 | tail -1)
+case "$trot" in *✓*) say "toter-rotation.mjs（肖恩账号轮换）" "✓";; *) say "toter-rotation.mjs（肖恩账号轮换）" "✗ $trot"; fail=1;; esac
+tcac=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/toter-cache.mjs 2>&1 | tail -1)
+case "$tcac" in *✓*) say "toter-cache.mjs（肖恩吃共享读数）" "✓";; *) say "toter-cache.mjs（肖恩吃共享读数）" "✗ $tcac"; fail=1;; esac
+qnad=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/quota-notice-ad.mjs 2>&1 | tail -1)
+case "$qnad" in *✓*) say "quota-notice-ad.mjs（额度广告识别）" "✓";; *) say "quota-notice-ad.mjs（额度广告识别）" "✗ $qnad"; fail=1;; esac
 # 签到判定（workbuddy 国际版 10001 = 活动未开启，不是已签到）。credits.js 链上 import 了 buddy.js，故在隔离根下跑。
 wout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/workbuddy-inactive.mjs 2>&1 | tail -1)
 case "$wout" in PASS*) say "workbuddy-inactive.mjs（活动未开启）" "✓";; *) say "workbuddy-inactive.mjs（活动未开启）" "✗ $wout"; fail=1;; esac
