@@ -65,6 +65,30 @@ case "$thout" in PASS*) say "account-transfer-http.mjs（迁移路由）" "✓";
 # 每条链路首字超时：无首字换下一家，出首字后不误切，0 关闭。
 ftout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 30 node dsh-providers-jy/tools/verify/first-token-timeout.mjs 2>&1 | tail -1)
 case "$ftout" in *✓*) say "first-token-timeout.mjs（首字超时）" "✓";; *) say "first-token-timeout.mjs（首字超时）" "✗ $ftout"; fail=1;; esac
+# 每账号首字预算：一个账号超时换下一个账号，全账号失败才换渠道（用户 2026-12-03 要求）。
+patout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/per-account-first-token.mjs 2>&1 | tail -1)
+case "$patout" in *✓*) say "per-account-first-token.mjs（每账号首字预算）" "✓";; *) say "per-account-first-token.mjs（每账号首字预算）" "✗ $patout"; fail=1;; esac
+# 临时故障软降级：只排队尾不剔除，几分钟后自动恢复（用户 2026-12-03 要求）。
+tdout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/transient-demotion.mjs 2>&1 | tail -1)
+case "$tdout" in *✓*) say "transient-demotion.mjs（临时故障软降级）" "✓";; *) say "transient-demotion.mjs（临时故障软降级）" "✗ $tdout"; fail=1;; esac
+# 适配器公共基类：四个纯委托方法不许再抄回各家（用户 2026-12-04 要求化简）。
+abc=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/adapter-base-class.mjs 2>&1 | tail -1)
+case "$abc" in *✓*) say "adapter-base-class.mjs（适配器基类）" "✓";; *) say "adapter-base-class.mjs（适配器基类）" "✗ $abc"; fail=1;; esac
+# 「额度用尽」的冻结必须在余额恢复后自己消失（用户 2026-12-04 报障）。
+qfsout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/quota-freeze-selfheal.mjs 2>&1 | tail -1)
+case "$qfsout" in *✓*) say "quota-freeze-selfheal.mjs（额度冻结自愈）" "✓";; *) say "quota-freeze-selfheal.mjs（额度冻结自愈）" "✗ $qfsout"; fail=1;; esac
+# 收敛后的共享判据不许再分叉（parseCredential 七合一 / 余额求和单实现）。
+shout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/shared-helpers.mjs 2>&1 | tail -1)
+case "$shout" in *✓*) say "shared-helpers.mjs（共享判据不分叉）" "✓";; *) say "shared-helpers.mjs（共享判据不分叉）" "✗ $shout"; fail=1;; esac
+# 账号状态标签必须说真话：额度尽 ≠ 限流、0 余额 ≠ 账号坏（用户 2026-12-03 报障）。
+aslout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/account-state-labels.mjs 2>&1 | tail -1)
+case "$aslout" in *✓*) say "account-state-labels.mjs（状态标签说真话）" "✓";; *) say "account-state-labels.mjs（状态标签说真话）" "✗ $aslout"; fail=1;; esac
+# 面板余额必须跟着上游走，不能「重启才变」（用户 2026-12-03 报障）。
+pbfout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/panel-balance-fresh.mjs 2>&1 | tail -1)
+case "$pbfout" in *✓*) say "panel-balance-fresh.mjs（面板余额保鲜）" "✓";; *) say "panel-balance-fresh.mjs（面板余额保鲜）" "✗ $pbfout"; fail=1;; esac
+# 「查不到余额」与「额度确认用尽」必须说清是哪一种（用户 2026-12-03 报障）。
+urout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/unusable-reason.mjs 2>&1 | tail -1)
+case "$urout" in *✓*) say "unusable-reason.mjs（查不到 vs 用尽）" "✓";; *) say "unusable-reason.mjs（查不到 vs 用尽）" "✗ $urout"; fail=1;; esac
 qnout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 30 node dsh-providers-jy/tools/verify/quota-notice.mjs 2>&1 | tail -1)
 case "$qnout" in *✓*) say "quota-notice.mjs（额度文案改道）" "✓";; *) say "quota-notice.mjs（额度文案改道）" "✗ $qnout"; fail=1;; esac
 eaout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 30 node dsh-providers-jy/tools/verify/empty-answer.mjs 2>&1 | tail -1)

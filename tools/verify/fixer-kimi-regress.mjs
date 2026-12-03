@@ -217,6 +217,10 @@ await test('M10 冻结渠道六项计数清零，渠道账号和等于总数', a
     },
     refreshAccountBalance() {},
     balanceOfAccount: () => null,
+    /* ⚠️ 2026-12-03：`overview` 的 `acctSumOf` 已收敛成共用实现 `sumAccountPts`
+       （原先那段求和循环在 index.js 里抄了 3 份）。⇒ 这里要跟着注入同一个替身，
+       否则抽出来的方法体会报 `sumAccountPts is not defined`。 */
+    sumAccountPts: () => null,
     resolveUnit: () => 'pts',
     channelOptsStore: { isFrozen: (id) => id === 'frozen' },
     aggregateOverview: ({ channelsInput }) => ({

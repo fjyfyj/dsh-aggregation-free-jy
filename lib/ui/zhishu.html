@@ -2857,7 +2857,7 @@ window.openChannelDetail=function(){
   h+='<div class="chd-sec"><span>账号领取回执 · 每账号 100 分</span><span>'+ok.length+' 成功 / '+list.length+' 个</span></div>';
   list.forEach(function(a){
     var cls=a.st==='ok'?'ok':(a.st==='err'?'bad':(a.st==='warn'?'warn':'off'));
-    var txt=a.st==='ok'?'成功':(a.st==='err'?'错误':(a.st==='warn'?'限流跳过':'未登录'));
+    var txt=a.st==='ok'?'成功':(a.st==='err'?'错误':(a.st==='warn'?'跳过':'未登录'));
     h+='<div class="chd-row"><span class="ava" style="width:20px;height:20px;font-size:10px;background:'+c.g+'">'
       +(list.indexOf(a)+1)+'</span><span class="nm">'+a.name+'</span>'
       +'<span class="st '+cls+'">'+txt+'</span>'
@@ -3275,9 +3275,27 @@ function mkAcc(pre, i, st, pts, pct, exp){
   return {name:pre+'-'+hex, cred:(pre+'_account_'+hex).toUpperCase(), st:st, pts:pts, pct:pct, exp:exp};
 }
 var ACC={};        /* 账号全部来自 GET /channels 的 accounts */
-/* ⚠️ warn 的语义是「该账号在某模型上撞了限流/额度冷却，被自动跳过」，不是「余额用尽」。
-   文案写「限额」会让人以为额度没了（用户 2026-11-29 就是这么困惑的），故改「限流」。 */
-var ST_META={ ok:['ok',''], warn:['warn','限流'], err:['err','错误'], off:['off','已停用'] };
+/* ⚠️⚠️ `warn` 有**两种完全不同的成因**，文案必须分开（用户 2026-12-03 报障）：
+     · `QUOTA_EMPTY`      —— 余额/额度用尽（**不是限流**，等重置或充值）
+     · `RATE_LIMITED_429` —— 上游限流（等解禁或换账号）
+
+   原来这里把 `warn` 一律写成「限流」——中间虽然有过一次修正（2026-11-29 把「限额」
+   改成「限流」，因为「限额」让人以为额度没了），但又矫枉过正：现在**额度用尽**
+   反被说成限流。用户原话：「我都说这个渠道没有模型限流，是因为额度用完了，
+   所以说无法用模型，不是模型限流」。⇒ 改成按 `reason.code` 分档。 */
+var ST_META={ ok:['ok',''], warn:['warn','需注意'], err:['err','错误'], off:['off','已停用'] };
+/** 余额/额度用尽这一档的错误码（都**不是**限流）。 */
+var QUOTA_CODES={ QUOTA_EMPTY:1, BALANCE_EMPTY:1 };
+function warnLabelOf(a){
+  var code=a&&a.reason&&a.reason.code;
+  if(QUOTA_CODES[code]) return '额度用尽';
+  if(code==='RATE_LIMITED_429') return '限流';
+  return '需注意';
+}
+function warnDetailTitleOf(a){
+  var code=a&&a.reason&&a.reason.code;
+  return QUOTA_CODES[code] ? '额度详情' : '限流详情';
+}
 
 /* ================= 限流（原「限额」）的展示与清除 =================
    ⚠️ 这里必须给真实原因和真实解禁时刻，不要再说「近 1 小时调用超阈值」——
@@ -3314,10 +3332,20 @@ window.fmtResetAt = function(ms){
  */
 function limitDetailHtml(a){
   var limits = a.modelRateLimits || {};
-  var rows = Object.keys(limits)
-    .filter(function(m){ return typeof limits[m]==='number' && limits[m] > Date.now(); })
-    .map(function(m){ return '<b>'+m+'</b> · 解禁 '+window.fmtResetAt(limits[m]); });
-  if(!rows.length) return '';  // 没有限流标记就不显示这一行
+  var live = Object.keys(limits)
+    .filter(function(m){ return typeof limits[m]==='number' && limits[m] > Date.now(); });
+  if(!live.length) return '';  // 没有标记就不显示这一行
+  var isQuota = !!(a && a.reason && QUOTA_CODES[a.reason.code]);
+  /* ⚠️⚠️ **额度用尽是账号级事实，不能逐个模型列**（用户 2026-12-03 报障：
+     「它怎么显示额度用尽，然后后面还跟着一个模型名称啊？你这对吗？」）。
+     余额见底时**所有**模型都调不动，列出其中一个模型会让人以为只是那个模型的问题。
+     ⇒ 额度用尽只给一行「全部模型 · 恢复 X」；真限流才逐模型列。 */
+  if(isQuota){
+    var soonest = live.reduce(function(t,m){ return (t===0 || limits[m]<t) ? limits[m] : t; }, 0);
+    return '<div class="kv"><span>额度详情</span><b class="wrap">全部模型 · 恢复 '
+      +window.fmtResetAt(soonest)+'</b></div>';
+  }
+  var rows = live.map(function(m){ return '<b>'+m+'</b> · 解禁 '+window.fmtResetAt(limits[m]); });
   return '<div class="kv"><span>限流详情</span><b class="wrap">'+rows.join('<br>')+'</b></div>';
 }
 
@@ -3514,12 +3542,26 @@ function accCard(i, a, c, n, realIdx, canMove){
         return typeof a.modelRateLimits[m]==='number' && a.modelRateLimits[m] > Date.now();
       })
     : [];
-  var warnLabel = m[1];
-  if(warnModels.length === 1) warnLabel = m[1]+' · '+warnModels[0];
-  else if(warnModels.length > 1) warnLabel = m[1]+' · '+warnModels[0]+' 等 '+warnModels.length+' 个模型';
-  var badge=(a.st==='ok'?'':'<span class="badge '+m[0]+'" title="'+
-      (warnModels.length?warnModels.map(function(x){return x+' · 解禁 '+window.fmtResetAt(a.modelRateLimits[x]);}).join('; ')
-       :'该账号在某模型上撞了限流/额度冷却，被自动跳过')+'">'+warnLabel+'</span>')
+  /* ⚠️⚠️ **只有「真限流」才是模型级**，才该在 badge 里带模型名（用户 2026-12-03：
+     「显示额度用尽，然后后面还跟着一个模型名称啊？你这对吗？」）。
+     2026-11-30 那条「把被限的模型名显示出来」针对的是**限流**，不适用于额度用尽。 */
+  var isQuotaWarn = a.st==='warn' && !!(a.reason && QUOTA_CODES[a.reason.code]);
+  var warnBase = (a.st==='warn')
+    ? (isQuotaWarn
+        ? ((Number(a.pts)||0) <= 0 ? '额度用尽' : '余额不足')
+        : warnLabelOf(a))
+    : m[1];
+  var warnLabel = warnBase;
+  if(!isQuotaWarn){
+    if(warnModels.length === 1) warnLabel = warnBase+' · '+warnModels[0];
+    else if(warnModels.length > 1) warnLabel = warnBase+' · '+warnModels[0]+' 等 '+warnModels.length+' 个模型';
+  }
+  var badgeTitle = isQuotaWarn
+    ? '余额/额度不足（不是限流）：所有模型都调不动，到点或充值后恢复'
+    : (warnModels.length
+        ? warnModels.map(function(x){return x+' · 解禁 '+window.fmtResetAt(a.modelRateLimits[x]);}).join('; ')
+        : '该账号在某模型上被限流，暂时自动跳过');
+  var badge=(a.st==='ok'?'':'<span class="badge '+m[0]+'" title="'+badgeTitle+'">'+warnLabel+'</span>')
     +(a.bench?'<span class="badge idle" title="临时移出选号">移出</span>':'');
   var cls=a.st==='off'?' disabled':(a.st==='warn'?' limited':(a.st==='err'?' err':''));
   var ptsStyle=a.st==='warn'?' style="color:var(--warn)"':(a.st==='off'?' style="color:var(--txt-3)"':'');
