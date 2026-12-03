@@ -43,6 +43,12 @@ cout=$(cd /tmp && timeout 120 node "$JY/tools/verify/load-client.mjs" "$JY/lib/c
 # 表现为胶囊和展开面板一起消失，而 bundle 求值本身照样「OK」—— 只有这条能挡住。
 capout=$(cd /tmp && timeout 60 node "$JY/tools/verify/capsule-slot.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | tail -1)
 case "$capout" in *"✅"*) say "capsule-slot.mjs（输入框胶囊在）" "✓";; *) say "capsule-slot.mjs（输入框胶囊在）" "✗ $capout"; fail=1;; esac
+# 死 CSS：STYLES 里不许再有「选择器中的类名在 JS 区零引用」的规则（1.7.71 已清零）。
+cssout=$(timeout 60 node "$JY/tools/verify/dead-css-rules.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | tail -1)
+case "$cssout" in
+  "RESULT: dead=0 lines=0") say "dead-css-rules.mjs（无死 CSS）" "✓";;
+  *) say "dead-css-rules.mjs（无死 CSS）" "✗ $cssout"; fail=1;;
+esac
 
 echo "== 5. 真测能力 / 进度（行为用例）=="
 # 前三组只依赖 node 内置模块，直接跑；最后一组起真实网关、要解析 @deepseek-ai peer，
