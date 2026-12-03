@@ -38,6 +38,11 @@ say "死代码扫描" "$dead"
 echo "== 4. 客户端 bundle 回归 =="
 cout=$(cd /tmp && timeout 120 node "$JY/tools/verify/load-client.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | tail -1)
 [ "$cout" = "RESULT: OK" ] && say "客户端 bundle 求值" "✓" || { say "客户端 bundle 求值" "✗ $cout"; fail=1; }
+# 胶囊存在性：apply 必须走到底、conversation.input.right 槽位必须注册。
+# 2026-12-04 真机事故：apply 第一行的样式注入一旦抛错，会静默吞掉后面**全部**槽位注册，
+# 表现为胶囊和展开面板一起消失，而 bundle 求值本身照样「OK」—— 只有这条能挡住。
+capout=$(cd /tmp && timeout 60 node "$JY/tools/verify/capsule-slot.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | tail -1)
+case "$capout" in *"✅"*) say "capsule-slot.mjs（输入框胶囊在）" "✓";; *) say "capsule-slot.mjs（输入框胶囊在）" "✗ $capout"; fail=1;; esac
 
 echo "== 5. 真测能力 / 进度（行为用例）=="
 # 前三组只依赖 node 内置模块，直接跑；最后一组起真实网关、要解析 @deepseek-ai peer，

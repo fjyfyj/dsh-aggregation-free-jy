@@ -2,35 +2,47 @@
 
 ## 1.7.70 — 2026-12-04
 
-客户端 bundle 里删掉 1.5.0 下线侧栏账本页时留下的整块死代码。
+删掉客户端 bundle 里 27 个 base64 图标常量，并补上「胶囊存在性」闸门。
 
-### 背景
-1.5.0 摘掉了「Token 用量」侧栏标签页，但只删了标签页注册那段（59 行），
-**面板本体一直留着**。于是 `jet-hub.js` 里挂着 1225 行永远执行不到的代码
-（占全文 13.9%），其中包括 27 张 base64 图标（约 150KB 字节）。
+### 为什么之前那版被回滚
+第一版把整块「1.5.0 下线侧栏账本页」的遗留代码一起删了（1333 行），
+其中 `provider-icons.js` 段的 `PROVIDER_ICONS` 仍被
+`PROVIDERS` 里的 `icon: PROVIDER_ICONS[d.id]` 索引 —— 删了常量、留下索引，
+模块顶层构造 `PROVIDERS` 时抛 `ReferenceError`，`factory` 跑不到底。
 
-### 删掉的东西（1333 行 / 153KB）
+真机上表现为**胶囊和展开面板一起消失**：`apply()` 第一行是
+`ctx.effect(() => installJetHubStyles(), ...)`，它一旦抛错，
+`ctx.effect` 会静默跳过后面**全部**代码 —— 包括挂胶囊的
+`ctx.slots.inject("conversation.input.right", ...)`。
 
-| 位置 | 内容 |
-|---|---|
-| token-ledger-panel 段 | `TokenLedgerPanel` 组件（867 行）、31 个格式化/统计辅助函数 |
-| 账本常量 | `LEDGER_ENTRY_COLUMNS`、`LEDGER_ENTRY_CSV_COLUMNS` |
-| CSV 导出 | `csvCell`、`downloadCsv` |
-| 渠道表 | `PROVIDERS`、`providerLabel`、`formatTokenCount2` |
-| 图标段 | `provider-icons.js` 整段：27 个 `*_ICON` + `PROVIDER_ICONS` |
+⚠️ 而 `load-client.mjs` 当时照样报 `RESULT: OK` —— 它只验证 factory 能求值，
+而回滚后那份是「能求值」的版本，所以这个缺口当时没被测试挡住。
 
-`JET_HUB_RPC_CHANNEL` 保留 —— 它被 `registration` 段的 RPC 调用用着。
+### 这次的做法
+- 删 27 个 `*_ICON` 常量 + `PROVIDER_ICONS`（89,546 字节）
+- **同时**删掉 `PROVIDERS` 里那行 `icon: PROVIDER_ICONS[d.id]`
+  —— 删常量必须连索引一起删，否则就是上面那个 `ReferenceError`
+- `PROVIDERS` / `providerLabel` 保留：`providerLabel` 作为 prop 传给
+  `conversation.input.right` 的 inject（`providerLabel,` 简写）
+- `formatTokenCount2` 保留：仍被账本历史区使用
 
-### 为什么不等于「删了就没」的误判风险
-这份 bundle 是 esbuild 产物，`export` 语句全被折叠成 `__export(client_exports, {...})`
-对象字面量，文件里连一个 `export` 关键字都没有。服务端的
-`dead-code-server.mjs` 会把「没导出的都算活」，对这份文件报告 **0 行**，
-所以它一直没被发现。改用客户端专用的可达性扫描（`dead-code.mjs`）才看得见。
+### 新增闸门 tools/verify/capsule-slot.mjs
+真实执行 `apply(ctx)` 并断言四件事：
+1. `apply` 不抛错；
+2. 样式注入（`install styles` 那个 effect）不得抛错 —— 它会吞掉后续全部注册；
+3. `conversation.input.right` 槽位必须被 `inject` 且 `register` 了组件函数；
+4. `sidebar.panellist` 侧栏入口也必须在。
+
+另加两条「残留引用」检查：`PROVIDER_ICONS` / `PROVIDERS` 删了却还有人索引时直接红。
+
+已接入 `regress.sh` 第 4 段。用坏样本验过会红：
+只删图标常量而不删索引 → `PROVIDER_ICONS is not defined`，被拦下。
 
 ### 结果
-- 可达性判定：`不可达 32 个声明 / 1225 行` → `不可达 0`
-- 文件：8806 行 / 632KB → 7473 行 / 479KB（-15.1% / -24.2%）
-- `node --check` 通过；`regress.sh` 48 项全绿，`apply 行为指纹` 仍是 `cbc27f6b3ecaad31`
+- `lib/client/jet-hub.js`：8805 行 / 632,369 B → 8710 行 / 538,747 B（-93,622 B）
+- `regress.sh` 49 项全绿，`apply 行为指纹` 仍是 `cbc27f6b3ecaad31`
+- ⚠️ `.dim-jh-providerIcon.*` 那套 CSS 背景规则同样没有 JS 消费（全仓零
+  `className` 引用），**本次未动** —— 另案。
 
 ## 1.7.69 — 2026-12-04
 
