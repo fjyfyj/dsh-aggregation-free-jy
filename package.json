@@ -74,7 +74,9 @@
   "type": "module",
   "types": "lib/types/index.d.ts",
   "version": "1.7.79",
-  "author": "fjy",
+  "author": {
+    "name": "fjy"
+  },
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -86,5 +88,13 @@
   ],
   "bin": {
     "dsh-aggregation-free-jy": "./lib/doctor.js"
+  },
+  "homepage": "https://github.com/fjy/dsh-providers-jy#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fjy/dsh-providers-jy.git"
+  },
+  "bugs": {
+    "url": "https://github.com/fjy/dsh-providers-jy/issues"
   }
 }
