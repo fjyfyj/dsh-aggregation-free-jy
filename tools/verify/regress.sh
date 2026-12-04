@@ -110,6 +110,9 @@ case "$lsout" in *✓*) say "local-server-helpers.mjs（本地回调服务器）
 # 死 CSS 分析器的选择器提取：前导注释里的类名不得牵连规则（2026-12-04 占位胶囊被误删）。
 csout=$(timeout 60 node "$JY/tools/verify/css-selector-vs-comment.mjs" 2>&1 | tail -1)
 case "$csout" in *✓*) say "css-selector-vs-comment.mjs（注释不牵连规则）" "✓";; *) say "css-selector-vs-comment.mjs（注释不牵连规则）" "✗ $csout"; fail=1;; esac
+# 聚合占位胶囊：必须比真胶囊矮、文案必须短（用户 2026-12-04 报障「把输入框顶上来了」）。
+pcout=$(timeout 60 node "$JY/tools/verify/pending-chip.mjs" 2>&1 | tail -1)
+case "$pcout" in *✓*) say "pending-chip.mjs（占位胶囊不顶输入框）" "✓";; *) say "pending-chip.mjs（占位胶囊不顶输入框）" "✗ $pcout"; fail=1;; esac
 # 账号状态标签必须说真话：额度尽 ≠ 限流、0 余额 ≠ 账号坏（用户 2026-12-03 报障）。
 aslout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/account-state-labels.mjs 2>&1 | tail -1)
 case "$aslout" in *✓*) say "account-state-labels.mjs（状态标签说真话）" "✓";; *) say "account-state-labels.mjs（状态标签说真话）" "✗ $aslout"; fail=1;; esac
