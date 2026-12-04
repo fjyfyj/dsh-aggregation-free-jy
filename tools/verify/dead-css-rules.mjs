@@ -70,7 +70,17 @@ function parseRules(text) {
     if (c === '"' || c === "'") { inString = c; i++; continue; }
     if (c === '{') {
       const braceAt = i;
-      const selector = text.slice(pieceStart, braceAt).trim();
+      /* ⚠️⚠️ 选择器里**必须去掉前导注释**（2026-12-04 真机事故）。
+       *
+       * `pieceStart` 指向「上一条规则结束」，所以这一段的开头往往是**注释**：
+       *   /* 聚合「待首次请求」占位胶囊……刻意与 .dim-jh-badgeBtn 外观一致但不共用类名 *​/
+       *   .dim-jh-badgePending { ... }
+       * 把注释一起当选择器 ⇒ `.dim-jh-badgeBtn`（已死）被判成这条规则的选择器之一
+       * ⇒ **`.dim-jh-badgePending` 这条活规则被整条删掉**。
+       * 后果：占位胶囊失去 `font-size:11px / height:22px` 这套尺寸，退回继承字号，
+       * 变高变大，把输入框顶上去（用户 2026-12-04 报障）。
+       * ⇒ 只取**最后一个块注释之后**的文字作为选择器。 */
+      const selector = text.slice(pieceStart, braceAt).trim().replace(/^(?:\/\*[\s\S]*?\*\/\s*)+/, '').trim();
       const node = { start: pieceStart, braceAt, end: -1, selector, children: [], text: '' };
       if (stack.length === 0) roots.push(node);
       else stack[stack.length - 1].children.push(node);

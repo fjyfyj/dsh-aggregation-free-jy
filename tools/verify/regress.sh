@@ -107,6 +107,9 @@ case "$eqout" in *✓*) say "compat-equivalence.mjs（兼容层对拍）" "✓";
 # 本地 OAuth 回调服务器的共用件：随机端口绑定与失败文案逐字不变。
 lsout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/local-server-helpers.mjs 2>&1 | tail -1)
 case "$lsout" in *✓*) say "local-server-helpers.mjs（本地回调服务器）" "✓";; *) say "local-server-helpers.mjs（本地回调服务器）" "✗ $lsout"; fail=1;; esac
+# 死 CSS 分析器的选择器提取：前导注释里的类名不得牵连规则（2026-12-04 占位胶囊被误删）。
+csout=$(timeout 60 node "$JY/tools/verify/css-selector-vs-comment.mjs" 2>&1 | tail -1)
+case "$csout" in *✓*) say "css-selector-vs-comment.mjs（注释不牵连规则）" "✓";; *) say "css-selector-vs-comment.mjs（注释不牵连规则）" "✗ $csout"; fail=1;; esac
 # 账号状态标签必须说真话：额度尽 ≠ 限流、0 余额 ≠ 账号坏（用户 2026-12-03 报障）。
 aslout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/account-state-labels.mjs 2>&1 | tail -1)
 case "$aslout" in *✓*) say "account-state-labels.mjs（状态标签说真话）" "✓";; *) say "account-state-labels.mjs（状态标签说真话）" "✗ $aslout"; fail=1;; esac

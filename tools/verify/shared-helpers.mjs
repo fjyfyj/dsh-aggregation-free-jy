@@ -15,17 +15,31 @@ import { Readable } from 'node:stream';
     '缺 access_token ⇒ undefined（账号归属靠它）');
   assert.equal(parseCredential(JSON.stringify({ access_token: 123 })), undefined,
     'access_token 不是字符串 ⇒ undefined');
+  // ⚠️ 2026-12-04：判据补上「非空」。改前只判 `typeof === 'string'`，
+  //    空串凭据会被当成合法 ⇒ 账号显示为可用，直到真正请求才 401，
+  //    错误信息却指向上游拒绝，排查方向被带偏。
+  assert.equal(parseCredential(JSON.stringify({ access_token: '' })), undefined,
+    'access_token 是空串 ⇒ undefined（空凭据不能算有效）');
+  // ⚠️ 判据是 `length > 0`，**不是** `trim()` 后非空 —— 与既有那 4 个
+  //    `parse*Credential` 逐字一致。改成 trim 会收紧既有账号的判据（真实 token
+  //    不会带空白，但没必要在这条上冒行为变更的风险）。
+  assert.deepEqual(parseCredential(JSON.stringify({ access_token: ' ' })), { access_token: ' ' },
+    '空白串按「非空」放行（与既有 4 个 parse*Credential 的 length > 0 一致）');
   assert.equal(parseCredential('not json'), undefined, '坏 JSON ⇒ undefined（不抛错）');
   assert.equal(parseCredential('null'), undefined, 'JSON null ⇒ undefined');
   assert.equal(parseCredential(undefined), undefined, 'undefined 入参 ⇒ undefined');
 }
 
-// ---- 2) 七个 auth 服务必须都用同一份，不许再各写一个 ----
+// ---- 2) 十一个 auth 服务必须都用同一份，不许再各写一个 ----
 {
-  const files = ['accio-auth', 'buddy-auth', 'cline-auth', 'lobsterai-auth', 'loomy-auth', 'qoder-auth', 'trae-auth'];
+  const files = ['accio-auth', 'buddy-auth', 'cline-auth', 'lobsterai-auth', 'loomy-auth', 'qoder-auth', 'trae-auth',
+    'baizhi-auth', 'minimax-auth', 'modelscope-auth', 'qiniu-auth'];
   for (const f of files) {
     const src = readFileSync(new URL(`../../lib/${f}.js`, import.meta.url), 'utf8');
     assert.ok(!/function parseCredential\s*\(/.test(src), `${f} 不得再内联 parseCredential`);
+    // 后加的四个用的是自己的导出名（parseBaizhiCredential 等），必须是**转发**而不是另写一份判据
+    assert.ok(!/parse\w+Credential[\s\S]{0,400}?typeof parsed\.access_token/.test(src),
+      `${f} 不得再自带一份 access_token 判据（应转发给 parseCredential）`);
     assert.ok(/from '\.\/auth-credential\.js'/.test(src), `${f} 应从 auth-credential.js 导入`);
   }
   // ⚠️ codearts（service.js）刻意**不**合并：它的凭据形状不需要 access_token，
@@ -121,4 +135,4 @@ import { Readable } from 'node:stream';
   assert.ok(/^function readableDetail\(body\)/m.test(marvis), 'marvis 的字段顺序不同，应保留自己的实现');
 }
 
-console.log('✓ shared-helpers：parseCredential 七合一 / sleep 三合一 / readJsonBody 三合一 / readableDetail 三合一 / 余额求和单实现');
+console.log('✓ shared-helpers：parseCredential 十一合一（含非空判据） / sleep 三合一 / readJsonBody 三合一 / readableDetail 三合一 / 余额求和单实现');
