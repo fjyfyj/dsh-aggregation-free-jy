@@ -1,5 +1,41 @@
 # 变更记录
 
+## 1.7.81 — 2026-12-05
+
+修「重启后插件消失」——1.7.80 漏同步一个文件导致入口加载失败。
+
+### 事故
+`1.7.80` 给 `lib/toter-product.js` 新增 `TOTER_MIN_CALL_BALANCE`，`lib/index.js`
+里 `import { TOTER_MIN_CALL_BALANCE } from './toter-product.js'`。
+但同步到已安装副本时**漏了这个文件**（只同步了 `index.js` / `aggregate-adapter.js` /
+`qoder-adapter.js`）⇒ 重启后：
+
+```
+SyntaxError: The requested module './toter-product.js'
+does not provide an export named 'TOTER_MIN_CALL_BALANCE'
+```
+
+**整个插件入口加载失败 ⇒ 插件从界面上消失。**
+
+### 为什么回归没抓到
+回归测的是**仓库副本**（`/tmp/verify-root` 里的拷贝），而坏的是**装上去的那份**。
+仓库里一切正常、回归全绿 —— 这类事故在回归里**永远不会出现**。
+
+### 改法
+- 补同步 `toter-product.js` / `trae-auth.js` / `buddy-oauth.js` 三个文件；
+  全量核对过 `lib/` 下每个文件与客户端 bundle 均与仓库一致。
+- 新增 `tools/verify/profile-sync.mjs`，只读检查三件事：
+  1. 仓库 `lib/` 下每个 `.js` 在已安装副本里**存在且逐字节相同**；
+  2. 已安装副本的入口能**真正 `import`**（不只是语法能过）；
+  3. 跨文件导出齐备（定点点名 `TOTER_MIN_CALL_BALANCE` 那次）。
+- 已接进 `regress.sh`。已安装副本不存在时**跳过**（开发机正常情形，不算失败）。
+
+### 教训
+「改仓库 → 跑回归 → 全绿」**不等于**「装上去能用」。同步是独立的一步，
+必须有闸门盯着。这条已写进用例的文件头。
+
+`regress.sh` 全部通过，`apply 行为指纹` 仍是 `cbc27f6b3ecaad31`。
+
 ## 1.7.80 — 2026-12-04
 
 肖恩「选它就爆广告」的根因修复；Qoder 排队不再静默 30 分钟；修回 1.7.78 改坏的 Trae。

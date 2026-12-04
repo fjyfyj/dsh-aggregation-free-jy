@@ -180,6 +180,10 @@ cguard=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 no
 case "$cguard" in *✓*) say "credential-guard.mjs（凭据守卫）" "✓";; *) say "credential-guard.mjs（凭据守卫）" "✗ $cguard"; fail=1;; esac
 tecred=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/trae-empty-cred.mjs 2>&1 | tail -1)
 case "$tecred" in *✓*) say "trae-empty-cred.mjs（Trae 空凭据早退）" "✓";; *) say "trae-empty-cred.mjs（Trae 空凭据早退）" "✗ $tecred"; fail=1;; esac
+# 已安装副本必须与仓库逐文件一致（2026-12-05 漏同步导致插件整个消失）。
+# ⚠️ 这项测的是**装上去的那份**，不是仓库副本 —— 其余用例都发现不了这类事故。
+psync=$(timeout 60 node "$JY/tools/verify/profile-sync.mjs" 2>&1 | tail -1)
+case "$psync" in *✓*|*⊘*) say "profile-sync.mjs（已安装副本同步）" "✓";; *) say "profile-sync.mjs（已安装副本同步）" "✗ $psync"; fail=1;; esac
 tcd=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/toter-cooldown.mjs 2>&1 | tail -1)
 case "$tcd" in *✓*) say "toter-cooldown.mjs（肖恩报错冻结）" "✓";; *) say "toter-cooldown.mjs（肖恩报错冻结）" "✗ $tcd"; fail=1;; esac
 qnad=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/quota-notice-ad.mjs 2>&1 | tail -1)
