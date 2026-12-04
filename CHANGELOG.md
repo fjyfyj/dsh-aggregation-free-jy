@@ -1,5 +1,41 @@
 # 变更记录
 
+## 1.7.72 — 2026-12-04
+
+删掉 1.5.0 下线「Token 用量」侧栏页时留下的面板本体：**29 个顶层声明 / 1,115 行**，
+连同它养着的 516 行 CSS。
+
+### 差点又翻车
+第一版按**连续区间**整块删（L2385–L3719）。`node --check` 通过、胶囊闸门也通过 ——
+但那一区间往下紧挨着 credits / quota 格式化函数，`providerLabel` 就在里面。
+它是活的：`apply` 里把它作为 prop 传给 `conversation.input.right` 的 inject。
+
+之所以闸门没拦住：宿主的 `inject` 回调是**惰性**的 —— 注册时不执行，真要渲染才执行。
+删掉声明后 `apply` 照样跑完、槽位照样注册，直到用户打开界面才炸。
+
+⇒ 顺手把 `capsule-slot.mjs` 加了一条：**真的调一次每个已注册的 inject 回调**，
+抛错直接红。拿那个坏样本验过，现在会报
+`inject 回调抛错 [conversation.input.right] -> providerLabel is not defined`。
+
+### 正确的做法：按声明判定，不按区间
+新增 `tools/verify/dead-js-decls.mjs`：
+- 用 acorn 解析 STYLES 之后的 JS 区（末尾 factory 收尾要先截掉，否则
+  `'return' outside of function`）；
+- 以 `apply` / `inject` / `name` 为根做可达性 BFS；
+- ⚠️ 这三个导出声明在 STYLES **之前**（`__export(client_exports, {...})`），
+  落在解析区间外，必须显式补成根，否则 `apply` 自己会被判成死声明。
+
+判出来正好是账本那一串：`TokenLedgerPanel`（931 行）+ 28 个辅助
+（`historyHeatmapCells` / `tokenSummaryTooltip` / `buildAccountNameMap` /
+`downloadCsv` / `csvCell` / `formatTokenCount2` / `accountLabel` …），
+`providerLabel` 与 quota 系列全部保留。
+
+### 结果
+- `lib/client/jet-hub.js`：6,923 行 / 377,269 B → 5,384 行 / 287,463 B
+- 累计（从 1.7.69 起）：8,805 行 / 632,369 B → 5,384 行 / 287,463 B（**-39% 行 / -55% 字节**）
+- `regress.sh` 51 项全绿，`apply 行为指纹` 仍是 `cbc27f6b3ecaad31`
+- 两道门禁基线都归零：`dead-css-rules.mjs` = 0、`dead-js-decls.mjs` = 0
+
 ## 1.7.71 — 2026-12-04
 
 删掉客户端 bundle 里 2,195 行**永远不会命中**的 CSS。

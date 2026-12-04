@@ -100,8 +100,27 @@ try {
 const registered = [];
 const slotNames = [];
 const effectErrors = [];
+const injectErrors = [];
+const injectCalls = [];
 function registerRecorder(desc, component) {
-  registered.push({ name: desc?.name, id: desc?.id, component: typeof component });
+  const entry = { name: desc?.name, id: desc?.id, component: typeof component };
+  registered.push(entry);
+  // ⚠️ 宿主的 inject 回调是**惰性**的：注册时不执行，真要渲染才执行。
+  //    只验证「注册成功」会漏掉一类真事故 —— 声明被删了、回调里引用它，
+  //    apply 照样跑完、槽位照样注册，直到用户打开界面才炸。
+  //    所以这里必须**真的调一次**，把抛错的槽位记下来。
+  if (typeof desc?.inject === 'function') {
+    try {
+      const value = desc.inject('probe-session');
+      if (value !== null && typeof value === 'object') {
+        // 回调可能返回 Promise（异步取数），同步部分已经跑过即可
+        if (typeof value.then === 'function') value.then(noop, (e) => injectErrors.push({ slot: desc.name, error: e }));
+      }
+      injectCalls.push(desc.name);
+    } catch (error) {
+      injectErrors.push({ slot: desc.name, error });
+    }
+  }
   return noop;
 }
 const ctx = {
@@ -143,6 +162,13 @@ try {
 const styleErr = effectErrors.find((e) => typeof e.label === 'string' && e.label.includes('install styles'));
 if (styleErr !== undefined) {
   fail('样式注入抛错，后续槽位注册会被整体跳过 -> ' + (styleErr.error?.message ?? styleErr.error));
+}
+
+// ①b 惰性 inject 回调不得抛错（声明被删 → 回调里引用未定义 → 打开界面才炸）
+if (injectErrors.length > 0) {
+  const first = injectErrors[0];
+  fail('inject 回调抛错 [' + first.slot + '] -> ' + (first.error?.message ?? first.error)
+    + '（共 ' + injectErrors.length + ' 个槽位）');
 }
 
 // ② 胶囊槽位必须在

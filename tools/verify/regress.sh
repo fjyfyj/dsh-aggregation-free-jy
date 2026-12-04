@@ -49,6 +49,13 @@ case "$cssout" in
   "RESULT: dead=0 lines=0") say "dead-css-rules.mjs（无死 CSS）" "✓";;
   *) say "dead-css-rules.mjs（无死 CSS）" "✗ $cssout"; fail=1;;
 esac
+# 死声明：从 apply/inject/name 出发够不到的顶层声明（客户端 bundle 专用，
+# 服务端 dead-code-server 对这份 esbuild 产物完全失效）。基线 0。
+jsdeclout=$(timeout 60 node "$JY/tools/verify/dead-js-decls.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | tail -1)
+case "$jsdeclout" in
+  "RESULT: dead=0 lines=0") say "dead-js-decls.mjs（无死声明）" "✓";;
+  *) say "dead-js-decls.mjs（无死声明）" "✗ $jsdeclout"; fail=1;;
+esac
 
 echo "== 5. 真测能力 / 进度（行为用例）=="
 # 前三组只依赖 node 内置模块，直接跑；最后一组起真实网关、要解析 @deepseek-ai peer，
