@@ -1,5 +1,72 @@
 # 变更记录
 
+## 1.7.80 — 2026-12-04
+
+肖恩「选它就爆广告」的根因修复；Qoder 排队不再静默 30 分钟；修回 1.7.78 改坏的 Trae。
+
+### 1. 肖恩：选号必须看余额（用户报障「选它的时候爆广告了」）
+
+**先澄清一点**：广告**拦截一直是有效的**（新增 `toter-ad-block.mjs` 用**真实抓到的广告原文**
+验证：抛 `QUOTA_EXCEEDED`、广告一个字都不外泄、换号后正常回答透出）。
+
+真正的问题是**不该去撞那些号**。肖恩的「余额不足」形态是 **HTTP 200 + 开卡广告**
+（不是 402），所以一次「余额不足」的请求表现为：收广告 → 拦截 → 换号。
+**每一轮请求都重复一遍** ⇒ 用户看到的就是「老是爆广告」。
+
+#### 为什么冻结表挡不住
+选号只看 `modelRateLimits`（冻结表），而冻结**只在实际撞过一次之后才写入**。
+实测 5 个号：2 个已冻结，另 3 个余额 **39 / 46 / 48**（**全部低于它自己「最低 50」的门槛**）
+但没有冻结记录 ⇒ 照样被选中、照样撞广告。
+
+#### 改法
+- 新增 `TOTER_MIN_CALL_BALANCE = 50`（用户给的实测值：「每调取一次，最低都要 50 余额」）。
+- `lib/index.js` 的 toter `slots()`：余额 `< 50` 的号**直接排除**，并记一条日志。
+- ⚠️ **读不到余额时放行**（`undefined` 不等于 0）—— 误排除会让肖恩一个号都选不出来。
+- 冻结表仍是第二道闸门（覆盖余额读数过期的情况）。
+
+### 2. Qoder 排队：从「静默 30 分钟」改成「可见 3 分钟」
+
+用户报障：「开了新窗口，选 Qoder 中国版，15 分钟没出结果，一直显示思考中。」
+
+#### 根因
+- `resolveQueueWaitMode()` 默认是 **`wait`** —— 该档**只做 `await sleep()`，不产生任何帧、
+  不发心跳** ⇒ 界面只能显示「思考中」，与卡死完全同形。
+- `resolveQueueTimeoutMs()` 默认 **30 分钟**。
+- 而 `visible` 档（每 5 秒一个空 `text-delta` + `qoderQueue` 提示）**存在却不是默认**。
+
+#### 改法
+- 默认档 `wait` → **`visible`**：等待时长**完全不变**（`visible` 的最后一片会精确收敛到
+  `totalMs`），只是让等待变得可见。
+- 默认上限 30 分钟 → **3 分钟**。Qoder 中国版账号并发满是**高频**事件，等 3 分钟还
+  没排上就该给出明确超时，而不是继续「思考中」。
+- 两项都仍可用 `DSH_QODER_QUEUE_WAIT_MODE` / `DSH_QODER_QUEUE_TIMEOUT_MS` 覆盖。
+
+### 3. 修回 1.7.78 改坏的 Trae（`credential.access_token.length` 裸访问）
+
+1.7.78 把 `parseCredential` 判据收紧成「`access_token` **非空**」（空 token ⇒ `undefined`）。
+而 `lib/trae-auth.js` 的 `fetchModelsUncached` 里有一行**裸访问**：
+
+```js
+if (credential.access_token.length === 0) return [];   // 没有 undefined 守卫
+```
+
+⇒ 判据一收紧就变成 `undefined.access_token.length` → 抛 `TypeError`（**不是** `LlmError`）
+→ 被下面的 `catch` 吞成「拉取失败」⇒ **Trae 的模型目录从此永远为空**，聚合链路里
+Trae 那一条静默失效。症状极具误导性：没有报错、没有日志。
+
+- 补 `credential === undefined` 守卫（`buddy-oauth.js` 的同类裸访问一并补上）。
+- 新增 `credential-guard.mjs`：以**表达式块**为单位扫全仓「拿凭据后不判存在就访问
+  `.access_token`」的写法，并断言 `trae-auth` 不得再出现裸访问。
+
+### 测试
+- 新增 `toter-ad-block.mjs`（真实广告原文 / 拦截 / 换号 / 全坏时的文案）
+- 新增 `trae-empty-cred.mjs`（空凭据早退返回 `[]`、不打上游）
+- 新增 `credential-guard.mjs`（全仓裸访问扫描）
+
+`regress.sh` 全部通过，`apply 行为指纹` 仍是 `cbc27f6b3ecaad31`。
+
+⚠️ 后端 `.js` 改动需要**重启 DSH App** 才生效。
+
 ## 1.7.79 — 2026-12-04
 
 聚合渠道那颗「还没发过请求」的占位胶囊：改小、改短，不再顶输入框。

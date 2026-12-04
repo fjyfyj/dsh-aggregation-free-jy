@@ -172,6 +172,14 @@ case "$tsord" in *✓*) say "toter-slot-order.mjs（肖恩选号顺序）" "✓"
 # 肖恩余额折算：真实剩余 = permanentQuota，单桶「剩余」，到期当日（用户 2026-12-04 定案）。
 tbleft=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/toter-balance-left.mjs 2>&1 | tail -1)
 case "$tbleft" in *✓*) say "toter-balance-left.mjs（肖恩余额=永久额度）" "✓";; *) say "toter-balance-left.mjs（肖恩余额=永久额度）" "✗ $tbleft"; fail=1;; esac
+# 肖恩的开卡广告必须被拦住（200 + 广告 ≠ 正常回答）。
+tadb=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/toter-ad-block.mjs 2>&1 | tail -1)
+case "$tadb" in *✓*) say "toter-ad-block.mjs（广告被拦住）" "✓";; *) say "toter-ad-block.mjs（广告被拦住）" "✗ $tadb"; fail=1;; esac
+# 凭据判据收紧后不得出现「裸访问 .access_token」⇒ TypeError 被吞成拉取失败。
+cguard=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/credential-guard.mjs 2>&1 | tail -1)
+case "$cguard" in *✓*) say "credential-guard.mjs（凭据守卫）" "✓";; *) say "credential-guard.mjs（凭据守卫）" "✗ $cguard"; fail=1;; esac
+tecred=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/trae-empty-cred.mjs 2>&1 | tail -1)
+case "$tecred" in *✓*) say "trae-empty-cred.mjs（Trae 空凭据早退）" "✓";; *) say "trae-empty-cred.mjs（Trae 空凭据早退）" "✗ $tecred"; fail=1;; esac
 tcd=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/toter-cooldown.mjs 2>&1 | tail -1)
 case "$tcd" in *✓*) say "toter-cooldown.mjs（肖恩报错冻结）" "✓";; *) say "toter-cooldown.mjs（肖恩报错冻结）" "✗ $tcd"; fail=1;; esac
 qnad=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/quota-notice-ad.mjs 2>&1 | tail -1)
