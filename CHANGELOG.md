@@ -1,5 +1,33 @@
 # 变更记录
 
+## 1.7.77 — 2026-12-04
+
+又收敛三处重复（-57 行），并对拍验证。
+
+### 合并了什么
+
+| 原重复 | 份数 | 处理 |
+|---|---|---|
+| `isTransportError` | 2 | `llm-adapter` 改用 `openai-compat` 的共享实现 |
+| `sanitizeAggregateRejections` / `sanitizeAggregateAllowed` | 2 | 抽出 `sanitizeAggregateFlagTable()`，两个导出名各薄包一层 |
+| `listenOnRandomPort` | 3 | 并入 `http-json-body.js`，provider 名由调用方传入 |
+
+⚠️ `listenOnRandomPort` 三家**不是逐字节相同**：失败文案里各带自己的主体名
+（`LobsterAI 登录回调服务器` / `Loomy 微信登录服务器` / `raccoon: 本地登录页服务器`）。
+所以改成参数传入，三处文案**逐字不变**，并写了断言钉住「不许顺手统一措辞」。
+
+⚠️ `sanitizeAggregate*` 两个**导出名保留** —— 调用点按语义分别引用，名字本身就是文档。
+
+### 验证方式
+- `compat-equivalence.mjs` 扩到 8 组：新增两张表的 14 组输入逐条对拍旧实现、
+  原型链键不得成为条目、文件里三层清洗循环只许有一个；以及 `llm-adapter`
+  不得再内联。
+- 新增 `local-server-helpers.mjs`：真的开一个服务器拿端口、断言绑在 `127.0.0.1`
+  （绑 `0.0.0.0` 会把等授权的端口暴露给局域网）、端口被占用时以 `EADDRINUSE` 拒绝、
+  三处文案逐字不变。
+
+`regress.sh` 全部通过，`apply 行为指纹` 仍是 `cbc27f6b3ecaad31`。
+
 ## 1.7.76 — 2026-12-04
 
 buddy / lobsterai / trae 三家的 OpenAI 兼容层工具集并到共享实现，顺带修掉一个

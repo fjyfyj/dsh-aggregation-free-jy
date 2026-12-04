@@ -184,4 +184,67 @@ for (const s of samples) {
   }
 }
 
-console.log('compat-equivalence ✓ 四个工具逐条对拍旧实现 / image_url 透传是唯一刻意差异');
+
+
+// ── 7) jet-hub-store 的两张三层表：同一份实现，两个导出名 ──
+{
+  const { sanitizeAggregateRejections, sanitizeAggregateAllowed } = await import('../../lib/jet-hub-store.js');
+
+  // 改前的实现（原样抄下来当参照）
+  const old_sanitize = (raw) => {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
+      return {};
+    const result = {};
+    for (const [canonicalId, byProvider] of Object.entries(raw)) {
+      if (typeof byProvider !== 'object' || byProvider === null || Array.isArray(byProvider))
+        continue;
+      const perProvider = {};
+      for (const [provider, byRealId] of Object.entries(byProvider)) {
+        if (typeof byRealId !== 'object' || byRealId === null || Array.isArray(byRealId))
+          continue;
+        const perRealId = {};
+        for (const [realId, flag] of Object.entries(byRealId)) {
+          if (flag === true) perRealId[realId] = true;
+        }
+        if (Object.keys(perRealId).length > 0) perProvider[provider] = perRealId;
+      }
+      if (Object.keys(perProvider).length > 0) result[canonicalId] = perProvider;
+    }
+    return result;
+  };
+
+  const samples = [
+    null, undefined, 42, 'x', [], [1, 2], {},
+    { 'a/b': { buddy: { m1: true } } },
+    { 'a/b': { buddy: { m1: false, m2: 1, m3: 'true', m4: null, m5: true } } },
+    { 'a/b': { buddy: {} } },
+    { 'a/b': {} },
+    { 'a/b': { buddy: { m1: true }, trae: { m2: true } } },
+    { 'a/b': [], 'c/d': { x: { y: true } } },
+    { a: { p: { r: true } }, b: { p: { r: false } } },
+  ];
+  for (const s of samples) {
+    assert.deepEqual(sanitizeAggregateRejections(s), old_sanitize(s), 'rejections 与旧实现一致: ' + JSON.stringify(s));
+    assert.deepEqual(sanitizeAggregateAllowed(s), old_sanitize(s), 'allowed 与旧实现一致: ' + JSON.stringify(s));
+    assert.deepEqual(sanitizeAggregateRejections(s), sanitizeAggregateAllowed(s), '两张表口径必须一致');
+  }
+  assert.deepEqual(sanitizeAggregateRejections(JSON.parse('{"__proto__":{"p":{"r":true}}}')), {},
+    '原型链键不应成为条目（Object.entries 天然保证）');
+
+  // 两份实现不得再各写一遍：文件里只应有一个三层清洗循环
+  const store = readFileSync(new URL('../../lib/jet-hub-store.js', import.meta.url), 'utf8');
+  const loops = (store.match(/for \(const \[canonicalId, byProvider\] of Object\.entries\(raw\)\)/g) ?? []).length;
+  assert.equal(loops, 1, `三层清洗循环只应有一份实现（实测 ${loops} 处）`);
+  assert.match(store, /export function sanitizeAggregateRejections\(raw\)/, '导出名不得删（调用点按语义引用）');
+  assert.match(store, /export function sanitizeAggregateAllowed\(raw\)/, '导出名不得删');
+}
+
+// ── 8) llm-adapter 的 isTransportError 改用共享实现 ──
+{
+  const llm = readFileSync(new URL('../../lib/llm-adapter.js', import.meta.url), 'utf8');
+  assert.ok(!/^function isTransportError\(/m.test(llm), 'llm-adapter 不得再内联 isTransportError');
+  assert.match(llm, /from '\.\/openai-compat\.js'/, 'llm-adapter 应从 openai-compat 导入');
+  assert.match(llm, /\bisTransportError\b/, 'llm-adapter 仍在使用 isTransportError');
+}
+
+console.log('compat-equivalence ✓ 四工具 + 两层表 + llm-adapter 全部对拍 / image_url 透传是唯一刻意差异');
