@@ -184,6 +184,9 @@ case "$tecred" in *✓*) say "trae-empty-cred.mjs（Trae 空凭据早退）" "�
 # ⚠️ 这项测的是**装上去的那份**，不是仓库副本 —— 其余用例都发现不了这类事故。
 psync=$(timeout 60 node "$JY/tools/verify/profile-sync.mjs" 2>&1 | tail -1)
 case "$psync" in *✓*|*⊘*) say "profile-sync.mjs（已安装副本同步）" "✓";; *) say "profile-sync.mjs（已安装副本同步）" "✗ $psync"; fail=1;; esac
+# Qoder 排队：先换号别死等 / 默认 visible 不静默 / 上限 3 分钟（用户 2026-12-05 报障）。
+qqrot=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/qoder-queue-rotate.mjs 2>&1 | tail -1)
+case "$qqrot" in *✓*) say "qoder-queue-rotate.mjs（排队换号）" "✓";; *) say "qoder-queue-rotate.mjs（排队换号）" "✗ $qqrot"; fail=1;; esac
 tcd=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/toter-cooldown.mjs 2>&1 | tail -1)
 case "$tcd" in *✓*) say "toter-cooldown.mjs（肖恩报错冻结）" "✓";; *) say "toter-cooldown.mjs（肖恩报错冻结）" "✗ $tcd"; fail=1;; esac
 qnad=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/quota-notice-ad.mjs 2>&1 | tail -1)
