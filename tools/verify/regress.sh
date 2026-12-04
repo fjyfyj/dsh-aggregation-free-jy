@@ -154,6 +154,9 @@ tcac=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node
 case "$tcac" in *✓*) say "toter-cache.mjs（肖恩吃共享读数）" "✓";; *) say "toter-cache.mjs（肖恩吃共享读数）" "✗ $tcac"; fail=1;; esac
 tsord=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/toter-slot-order.mjs 2>&1 | tail -1)
 case "$tsord" in *✓*) say "toter-slot-order.mjs（肖恩选号顺序）" "✓";; *) say "toter-slot-order.mjs（肖恩选号顺序）" "✗ $tsord"; fail=1;; esac
+# 肖恩余额折算：真实剩余 = permanentQuota，单桶「剩余」，到期当日（用户 2026-12-04 定案）。
+tbleft=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/toter-balance-left.mjs 2>&1 | tail -1)
+case "$tbleft" in *✓*) say "toter-balance-left.mjs（肖恩余额=永久额度）" "✓";; *) say "toter-balance-left.mjs（肖恩余额=永久额度）" "✗ $tbleft"; fail=1;; esac
 tcd=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/toter-cooldown.mjs 2>&1 | tail -1)
 case "$tcd" in *✓*) say "toter-cooldown.mjs（肖恩报错冻结）" "✓";; *) say "toter-cooldown.mjs（肖恩报错冻结）" "✗ $tcd"; fail=1;; esac
 qnad=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/quota-notice-ad.mjs 2>&1 | tail -1)

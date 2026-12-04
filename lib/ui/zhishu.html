@@ -2662,7 +2662,7 @@ window.unitOf=function(c){ return (c && c.unit) || 'pts'; };
 window.unitLabel=function(c){ return window.UNIT_LABEL[window.unitOf(c)]; };
 /* ---- 账号的「积分构成」：永久 + 到期桶（余额 / Token 渠道同构，只是单位不同） ---- */
 /* 桶的展示名：日额度渠道（xlh）的额度每天重置，绝不能标成「永久」 */
-window.BUCKET_KIND={daily:'每日', perm:'永久', month:'月度', act:'活动', gift:'赠送'};
+window.BUCKET_KIND={daily:'每日', perm:'永久', left:'剩余', month:'月度', act:'活动', gift:'赠送'};
 window.accBuckets=function(a, c){
   if(a.buckets && a.buckets.length) return a.buckets;
   /* 没有明细就兜底：有每日额度的渠道（xlh）标「每日」，其余标「永久」 */

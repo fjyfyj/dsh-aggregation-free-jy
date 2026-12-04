@@ -141,7 +141,9 @@ async function drain(adapter) {
         const msg = String(error.message);
         assert.match(msg, /所有账号均不可用/, '必须保留「所有账号」四字（聚合层靠它记渠道冷却）');
         assert.match(msg, /试过 2 个/, '必须说出试过几个');
-        assert.match(msg, /共 2 个/, '必须说出可用账号几个');
+        assert.match(msg, /候选账号共 2 个/, '必须说出候选账号几个');
+        // 用户 2026-12-04 报障：全员失败时文案写「可用账号共 5 个」自相矛盾。
+        assert.match(msg, /可用 0 个/, '全员失败时必须说清「可用 0 个」');
         return true;
     });
     assert.deepEqual(calls, ['a', 'b'], '应把每个号都试过');

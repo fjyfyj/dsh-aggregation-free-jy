@@ -60,8 +60,9 @@ const NEXT_DAY = utc8(2026, 12, 4, 0, 0);
   assert.equal(s.st, 'off');
 }
 
-// 6) ★ 今日额度语义：`dailyQuota` 是**发放额**，用完不能再显示
-//    构造上游报文：quota=20600（真实剩余）、permanentQuota=20600、dailyQuota=1400（今日发放）
+// 6) ★ 余额口径（2026-12-04 用户定案）：唯一可信是 `permanentQuota`
+//    上游报文：quota=20600、permanentQuota=20600、dailyQuota=1400（今日发放，不随消耗变）
+//    ⇒ total 取 permanentQuota；只拆一个桶（daily 承载、permanent 留 0）。
 {
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url) => {
@@ -82,14 +83,16 @@ const NEXT_DAY = utc8(2026, 12, 4, 0, 0);
     const out = await fetchToterBalanceDetailed({ username: 'u', password: 'p' });
     const b = out.balance;
     assert.ok(b, '应读到余额');
-    assert.equal(b.total, 20600, '总额取上游 quota（真实剩余）');
-    assert.equal(b.daily, 0, '★ 今日额度已耗尽 ⇒ 剩余日额度必须是 0');
+    assert.equal(b.total, 20600, '总额取 permanentQuota（真实剩余）');
+    assert.equal(b.permanent, 0, 'permanent 留 0，否则面板会拆出第二个桶');
+    assert.equal(b.daily, 20600, '唯一那个桶由 daily 承载，数值 = total');
+    assert.equal(b.bucketKind, 'left', '标签走「剩余」');
     assert.equal(b.grantedDaily, 1400, '发放额单独留一份（不是余额）');
   }
   finally { globalThis.fetch = origFetch; }
 }
 
-// 7) 今日额度还有剩余时，剩余 = quota - permanent
+// 7) quota 虚高时必须以 permanentQuota 为准（dailyQuota 不随消耗下降）
 {
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url) => {
@@ -103,11 +106,11 @@ const NEXT_DAY = utc8(2026, 12, 4, 0, 0);
   };
   try {
     const out = await fetchToterBalanceDetailed({ username: 'u', password: 'p' });
-    assert.equal(out.balance.total, 3500);
-    assert.equal(out.balance.permanent, 2100);
-    assert.equal(out.balance.daily, 1400, '剩余日额度 = 3500 - 2100');
+    assert.equal(out.balance.total, 2100, '★ 取 permanentQuota，不是虚高的 quota(3500)');
+    assert.equal(out.balance.daily, 2100, '单桶数值 = 真实剩余');
+    assert.equal(out.balance.upstreamQuota, 3500, '上游 quota 只留作排障对照');
   }
   finally { globalThis.fetch = origFetch; }
 }
 
-console.log('✓ account-state-labels：额度尽 ≠ 限流 / 0 余额是 warn / 今日额度按剩余算');
+console.log('✓ account-state-labels：额度尽 ≠ 限流 / 0 余额是 warn / 真实剩余取 permanentQuota');
