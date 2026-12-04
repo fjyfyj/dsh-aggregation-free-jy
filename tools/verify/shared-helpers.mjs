@@ -2,6 +2,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseCredential } from '../../lib/auth-credential.js';
+import { sleep } from '../../lib/abortable-sleep.js';
+import { readJsonBody } from '../../lib/http-json-body.js';
+import { readableDetail } from '../../lib/upstream-error-detail.js';
+import { Readable } from 'node:stream';
 
 // ---- 1) parseCredential 的语义 ----
 {
@@ -47,4 +51,74 @@ import { parseCredential } from '../../lib/auth-credential.js';
   assert.equal(adds, 1, `「sum += pts」只应存在于 sumAccountPts 体内（实测 ${adds} 处）`);
 }
 
-console.log('✓ shared-helpers：parseCredential 七合一 / service.js 弱判据保留 / 余额求和单实现');
+// ---- 4) sleep：三份逐字节相同的实现已收敛（2026-12-04） ----
+{
+  // 正常等待
+  const t0 = Date.now();
+  await sleep(5);
+  assert.ok(Date.now() - t0 >= 4, '应真的等待');
+  // 已取消的 signal：立刻 reject，且**不能**再等
+  const pre = new AbortController();
+  pre.abort();
+  await assert.rejects(() => sleep(1000, pre.signal), /登录已取消/,
+    '已取消的 signal 应立即 reject（先判 aborted 再起定时器，否则永远等下去）');
+  // 等待期间取消
+  const mid = new AbortController();
+  const pending = sleep(10_000, mid.signal);
+  setTimeout(() => mid.abort(), 5);
+  await assert.rejects(() => pending, /登录已取消/, '等待期间取消应 reject');
+
+  // 三个轮询模块不得再各写一份
+  for (const f of ['cline-oauth', 'codely-auth', 'qoder-oauth']) {
+    const src = readFileSync(new URL(`../../lib/${f}.js`, import.meta.url), 'utf8');
+    assert.ok(!/^function sleep\(ms, signal\)\s*\{/m.test(src), `${f} 不得再内联 sleep`);
+    assert.ok(/from '\.\/abortable-sleep\.js'/.test(src), `${f} 应从 abortable-sleep.js 导入`);
+  }
+  // ⚠️ buddy-oauth 的 sleep(ms) 是**单参数版**、没有取消语义，不是重复，别合并。
+  const buddy = readFileSync(new URL('../../lib/buddy-oauth.js', import.meta.url), 'utf8');
+  assert.ok(/^function sleep\(ms\)\s*\{/m.test(buddy), 'buddy-oauth 的单参数 sleep 应保留');
+}
+
+// ---- 5) readJsonBody：三份逐字节相同的实现已收敛（2026-12-04） ----
+{
+  const mk = (chunks) => Readable.from(chunks.map((c) => Buffer.from(c)));
+  assert.deepEqual(await readJsonBody(mk(['{"a":1}'])), { a: 1 }, '正常 JSON 应解析');
+  assert.deepEqual(await readJsonBody(mk([])), {}, '空 body ⇒ {}（有的回调就是无 body）');
+  assert.deepEqual(await readJsonBody(mk(['[1,2]'])), {}, '数组 ⇒ {}（下游一律按对象取字段）');
+  assert.deepEqual(await readJsonBody(mk(['123'])), {}, '数字 ⇒ {}');
+  await assert.rejects(() => readJsonBody(mk(['not json'])), /不是合法 JSON/,
+    '非法 JSON 必须抛错（这条路径是浏览器回传的结果，坏了要让用户看见）');
+  await assert.rejects(() => readJsonBody(mk([Buffer.alloc(70 * 1024)])), /请求体过大/,
+    '超过 64 KiB 必须拒绝');
+
+  for (const f of ['astudio-oauth', 'loomy-wechat-login', 'raccoon-login-page']) {
+    const src = readFileSync(new URL(`../../lib/${f}.js`, import.meta.url), 'utf8');
+    assert.ok(!/async function readJsonBody\(/.test(src), `${f} 不得再内联 readJsonBody`);
+    assert.ok(/from '\.\/http-json-body\.js'/.test(src), `${f} 应从 http-json-body.js 导入`);
+  }
+}
+
+// ---- 6) readableDetail：三份逐字节相同的实现已收敛（2026-12-04） ----
+{
+  assert.equal(readableDetail(''), '（上游未返回错误详情）', '空正文给占位文案');
+  assert.equal(readableDetail('{"message":"boom"}'), 'boom', '认 message');
+  assert.equal(readableDetail('{"msg":"boom"}'), 'boom', '认 msg（各家写法不同，别只认 message）');
+  assert.equal(readableDetail('{"error":{"message":"boom"}}'), 'boom', '认嵌套 error.message');
+  assert.equal(readableDetail('{"error":"boom"}'), 'boom', '认字符串形式的 error');
+  assert.equal(readableDetail('  plain text  '), 'plain text', '非 JSON 原样返回（去首尾空白）');
+  const long = 'x'.repeat(600);
+  const cut = readableDetail(long);
+  assert.equal(cut.length, 501, '超长正文截到 500 字 + 省略号');
+  assert.ok(cut.endsWith('…'), '截断要带省略号');
+
+  for (const f of ['modelscope-product', 'opencode-product', 'qiniu-product']) {
+    const src = readFileSync(new URL(`../../lib/${f}.js`, import.meta.url), 'utf8');
+    assert.ok(!/^function readableDetail\(body\)/m.test(src), `${f} 不得再内联 readableDetail`);
+    assert.ok(/from '\.\/upstream-error-detail\.js'/.test(src), `${f} 应从 upstream-error-detail.js 导入`);
+  }
+  // ⚠️ marvis 那份**不是**重复：它的字段顺序是 [msg, message, error]，与其余相反。
+  const marvis = readFileSync(new URL('../../lib/marvis-product.js', import.meta.url), 'utf8');
+  assert.ok(/^function readableDetail\(body\)/m.test(marvis), 'marvis 的字段顺序不同，应保留自己的实现');
+}
+
+console.log('✓ shared-helpers：parseCredential 七合一 / sleep 三合一 / readJsonBody 三合一 / readableDetail 三合一 / 余额求和单实现');

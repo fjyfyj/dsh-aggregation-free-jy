@@ -1,5 +1,38 @@
 # 变更记录
 
+## 1.7.75 — 2026-12-04
+
+三组「逐字节相同」的工具函数收敛成共享模块，删 180 行。
+
+### 收敛了什么（每组都先比过 md5，确认函数体完全一致）
+
+| 原重复 | 份数 | 新家 | 行为 |
+|---|---|---|---|
+| `sleep(ms, signal)` | 3 | `lib/abortable-sleep.js` | 可被 signal 中断的等待 |
+| `readJsonBody(request)` | 3 | `lib/http-json-body.js` | 本地回调服务器的 JSON 请求体 |
+| `readableDetail(body)` | 3 | `lib/upstream-error-detail.js` | 上游失败正文压成一句话 |
+
+- `sleep`：`cline-oauth` / `codely-auth` / `qoder-oauth`（三个都是设备码轮询）
+- `readJsonBody`：`astudio-oauth` / `loomy-wechat-login` / `raccoon-login-page`
+- `readableDetail`：`modelscope-product` / `opencode-product` / `qiniu-product`
+
+共享模块里把那几条**不能改**的细节写进了注释：`sleep` 必须先判 `aborted` 再起定时器
+（已取消的 signal 不会补发事件）、`{once:true}` 防监听器堆积；
+`readJsonBody` 的「空 body ⇒ {} / 非对象 ⇒ {} / 非法 JSON ⇒ 抛错 / 64 KiB 上限」四档判据。
+
+⚠️ **刻意不合并的**：
+- `buddy-oauth.js` 的 `sleep(ms)` 是单参数版、没有取消语义；
+- `marvis-product.js` 的 `readableDetail` 字段顺序是 `[msg, message, error]`，与其余相反
+  ——顺序不同会把多字段报文的拼接结果改掉，属于真差异，不是重复。
+
+### 测试
+`shared-helpers.mjs` 扩到四组：新增 sleep（含「已取消立即 reject」「等待中取消」）、
+readJsonBody（五档判据全测）、readableDetail（五种字段形态 + 截断）的行为断言，
+并逐个文件断言「不得再内联、必须从共享模块导入」；
+另有两条**反向**断言：buddy 的单参数 sleep、marvis 的反序 readableDetail 必须保留。
+
+`regress.sh` 全部通过，`apply 行为指纹` 仍是 `cbc27f6b3ecaad31`。
+
 ## 1.7.74 — 2026-12-04
 
 胶囊展开面板里的「自动签到」开关：点下去终于有回执了。
