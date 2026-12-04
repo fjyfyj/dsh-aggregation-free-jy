@@ -101,6 +101,9 @@ case "$qfsout" in *✓*) say "quota-freeze-selfheal.mjs（额度冻结自愈）"
 # 收敛后的共享判据不许再分叉（parseCredential 七合一 / 余额求和单实现）。
 shout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/shared-helpers.mjs 2>&1 | tail -1)
 case "$shout" in *✓*) say "shared-helpers.mjs（共享判据不分叉）" "✓";; *) say "shared-helpers.mjs（共享判据不分叉）" "✗ $shout"; fail=1;; esac
+# OpenAI 兼容层四件套迁移：与改前的内联实现逐条对拍（含 image_url 透传的刻意差异）。
+eqout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/compat-equivalence.mjs 2>&1 | tail -1)
+case "$eqout" in *✓*) say "compat-equivalence.mjs（兼容层对拍）" "✓";; *) say "compat-equivalence.mjs（兼容层对拍）" "✗ $eqout"; fail=1;; esac
 # 账号状态标签必须说真话：额度尽 ≠ 限流、0 余额 ≠ 账号坏（用户 2026-12-03 报障）。
 aslout=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/account-state-labels.mjs 2>&1 | tail -1)
 case "$aslout" in *✓*) say "account-state-labels.mjs（状态标签说真话）" "✓";; *) say "account-state-labels.mjs（状态标签说真话）" "✗ $aslout"; fail=1;; esac

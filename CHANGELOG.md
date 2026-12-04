@@ -1,5 +1,55 @@
 # 变更记录
 
+## 1.7.76 — 2026-12-04
+
+buddy / lobsterai / trae 三家的 OpenAI 兼容层工具集并到共享实现，顺带修掉一个
+**静默丢图**的缺陷。删 244 行。
+
+### 迁了什么
+三家各自内联的四个函数，改从 `openai-compat.js` 导入：
+
+| 函数 | 与共享版的关系 |
+|---|---|
+| `contentToText` | 逐字节相同 |
+| `collectImages` | 逐字节相同 |
+| `isTransportError` | 逐字节相同（连 `llm-adapter` 那份也是） |
+| `userContentParts` | **少一个分支**（见下） |
+
+### ⚠️ `openai-compat.js` 原本写着「不许迁」
+文件头原话：「既有适配器（buddy / lobsterai）刻意不改用它……若将来要统一，
+应作为独立任务并配以**逐条对拍测试**。」
+
+所以这次先补了对拍测试再动手：`tools/verify/compat-equivalence.mjs` 把**改前的
+四份实现原样抄进去**（`old_*`），拿 8 组内容形态（纯文本 / 带图 / 图解析不到 /
+工具结果内嵌图 / 工具结果纯文本 / 两层嵌套 / 空数组 / 垃圾输入）+ 12 种错误对象
+逐条比对。`contentToText`、`collectImages`、`isTransportError` 完全等价。
+
+### 顺带修的缺陷：`image_url` 块被静默丢弃
+共享版 `userContentParts` 比三家副本多一个分支：**已经拼好的 `image_url` 块原样透传**。
+那是 2026-10-22 在 codearts 上踩过的真实缺陷（注释原文）：
+
+> 此前只认 harness 原生 `{type:'image', attachment}`，对 `image_url` 零命中
+> ⇒ 该块被静默丢弃 ⇒ 模型只收到文字 ⇒ 回答「我看不到图片」。
+> 症状极具误导性：HTTP 200、正文正常、上游无报错，只有答案是错的。
+
+⚠️ 老实说：**今天触发不到**。我查过调用链，唯一产生 `image_url` 块的是
+`analyzeImage`（`index.js:1454`），它只接在 `codearts` 上；harness 传给这三家的
+是 `{type:'image', attachment}`。所以这是**潜在缺陷**，不是正在发生的故障。
+它的价值在于：哪天识图能力扩到这三家、或有别的调用方直接塞 `image_url` 块时，
+不会掉进同一个坑。
+
+对拍测试里这一条是**单独断言**的，明确写成「刻意差异」而不是冒充等价：
+旧实现在该输入上返回 `undefined`（丢掉），新实现原样透传。
+
+### 没动的
+`serializeMessages` **没有**一起迁 —— 那 200 行是各家厂商特有字段最多的地方，
+等价性没法只靠单测证明，留作独立任务（已写进 `openai-compat.js` 的注释）。
+
+### 结果
+- 三个适配器：-244 行
+- `regress.sh` 全部通过，`apply 行为指纹` 仍是 `cbc27f6b3ecaad31`
+- 服务端死代码扫描：0 行
+
 ## 1.7.75 — 2026-12-04
 
 三组「逐字节相同」的工具函数收敛成共享模块，删 180 行。
