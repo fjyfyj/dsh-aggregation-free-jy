@@ -1,5 +1,54 @@
 # 变更记录
 
+## 1.7.83 — 2026-12-05
+
+**撤销 1.7.80 / 1.7.82 里针对 Qoder 排队的全部改动**——那两版建立在错误假设上。
+
+### 真正的原因（用户 2026-12-05 定位）
+
+> 「它把那个提示词给封控了。它只要那个提示词太过一致的话，它就会封。这个 QR 渠道……
+>  我只要随便改一个其他的提示词就没事了。」
+
+Qoder 中国版的封控判据是 **系统初始提示词的相似度**，不是排队、不是账号、不是设备指纹。
+所以「一直思考中」与下列全部无关（这些都被实测逐一排除过）：
+
+| 曾经的假设 | 排除证据 |
+|---|---|
+| 账号额度/余额 | 同账号在另一台手机 5 秒出内容 |
+| 设备指纹 `machine_id` | 两套凭据实测都能打通上游 |
+| 代码回归 | 回退到 1.4.2 **同样卡** |
+| 上游排队 | 直连网关 1~2 秒正常返回 |
+| 插件版本 | 全版本一致卡 |
+
+### 撤销清单
+
+| 文件 | 撤销内容 |
+|---|---|
+| `lib/qoder-adapter.js` | ① 排队默认档 `wait`→`visible` 改回 `wait`<br>② 排队上限 3 分钟改回 30 分钟（`DEFAULT_QUEUE_TIMEOUT_MS` 常量删除）<br>③ 1.7.82 的「排队先换号」（`MAX_QUEUE_ACCOUNT_SWITCHES` + `switchAccountOnQuota` + `body.cancel`）<br>④ 探针 `qprobeLog` 及其全部调用点 |
+| `lib/aggregate-adapter.js` | 探针 `probeLog` 及其全部调用点 |
+| `tools/verify/qoder-queue-rotate.mjs` | 整个文件删除（它断言的正是被撤销的行为） |
+| `tools/verify/regress.sh` | 移除对应注册行 |
+
+两个文件直接回到 `1.7.79`（`38a57fe`）的版本，已确认基线里**零残留**
+（`grep MAX_QUEUE_ACCOUNT_SWITCHES / qprobeLog / DEFAULT_QUEUE_TIMEOUT_MS / probeLog` 全为 0）。
+
+### 保留的（跟 Qoder 无关，都是有价值的修复）
+
+| 保留项 | 为什么留 |
+|---|---|
+| 肖恩选号看余额（`TOTER_MIN_CALL_BALANCE = 50`） | 修的是「余额不足仍被选中、每轮收开卡广告」，与 Qoder 无关 |
+| 肖恩广告拦截测试（`toter-ad-block.mjs`） | 用真实广告原文钉住 200+广告 ≠ 正常回答 |
+| Trae 空凭据守卫（`trae-auth.js`） | 1.7.78 判据收紧后的 `TypeError` 真缺陷 |
+| Buddy-oauth 守卫 | 同类裸访问 |
+| `parseCredential` 非空判据 | 11 个 auth 服务共用，空 token 不该被当有效 |
+| 「插件消失」的 `profile-sync.mjs` | 漏同步导致入口加载失败的真事故 |
+
+### 结果
+- 64 项回归全绿，`apply 行为指纹` 仍是 `cbc27f6b3ecaad31`
+- 版本 1.7.83
+
+⚠️ **这次只有 `.js` 改动，需要重启引擎才生效。**
+
 ## 1.7.82 — 2026-12-05
 
 Qoder 排队：从「在同一个号上死等」改成「先换号」。
