@@ -4964,6 +4964,8 @@ if(CHANNELS.length){
         rankCacheMs: Number.isFinite(Number(r.rankCacheMs)) ? Number(r.rankCacheMs) : 600000,
         lockRounds: Number.isFinite(Number(r.lockRounds)) ? Number(r.lockRounds) : 3,
         demoteOnError: r.demoteOnError !== false,
+        /* 上游排队最长等待（用户 2026-12-05 要求）：默认 2 分钟。 */
+        queueWaitTimeoutMs: Number.isFinite(Number(r.queueWaitTimeoutMs)) ? Number(r.queueWaitTimeoutMs) : 120000,
         steps:(r.steps||[]).map(function(st){ return {ch:st.ch, m:st.m}; })});
     });
     if(builtin && typeof builtin==='object') window.LUCKY_ON = builtin.on === true;
@@ -5374,6 +5376,13 @@ if(CHANNELS.length){
           +'title="某个渠道正常输出后，接下来几轮继续用它、不换模型。0 = 不锁定" '
           +'onchange="window.setRouteLockRounds('+ci+',this.value)">'
         +'<span style="'+hint+'">轮 · 0 = 不锁定（每轮都可能换）</span></div>'
+      /* 上游排队等待（用户 2026-12-05 要求） */
+      +'<div style="'+rowStyle+'">'
+        +'<span class="rt-act" style="cursor:default">排队等待</span>'
+        +'<input type="number" min="0" max="1800" step="10" value="'+Math.round((r.queueWaitTimeoutMs==null?120000:r.queueWaitTimeoutMs)/1000)+'" style="'+inp+'" '
+          +'title="上游说「排队中」时最多等多久，超过就报超时换下一个渠道。0 = 不等，立刻换" '
+          +'onchange="window.setRouteQueueWait('+ci+',this.value)">'
+        +'<span style="'+hint+'">秒 · 0 = 不等，立刻换 · 默认 120 秒</span></div>'
       /* 报错排后 */
       +'<div style="'+rowStyle+'">'
         +'<span class="rt-act" style="cursor:default">报错排后</span>'
@@ -5412,6 +5421,22 @@ if(CHANNELS.length){
 
   window.setRouteDemoteOnError=function(ci,on){
     window.__advSave(ci,{demoteOnError:!!on},on?'报错渠道会排到后面':'报错渠道不再自动排后');
+  };
+
+  /**
+   * 上游排队最长等待（用户 2026-12-05 要求）。
+   *
+   * ⚠️ 单位是**秒**（界面上填秒更好懂），存盘是**毫秒**（与其余超时字段一致）。
+   * ⚠️ `0` 是合法配置（「不等，立刻判超时」）—— 不能用 `|| 默认值` 合并。
+   */
+  window.setRouteQueueWait=function(ci,value){
+    var r=ROUTES[ci]; if(!r) return;
+    if(!(window.API_LIVE && window.API_LIVE())){ toast('未接接口，改不了'); render(); return; }
+    var seconds=Number(value);
+    if(!Number.isFinite(seconds) || seconds<0 || seconds>1800){ toast('请填 0–1800 秒'); render(); return; }
+    var ms=seconds===0?0:Math.max(1000,Math.round(seconds*1000));
+    window.__advSave(ci,{queueWaitTimeoutMs:ms},
+      ms===0?'排队立刻判超时（不等）':'排队最多等 '+Math.round(ms/1000)+' 秒');
   };
 
   /* 内置「幸运儿」链路的开关：真调后端切 aggregate 选号口径（expiry ↔ manual） */
@@ -5455,7 +5480,7 @@ if(CHANNELS.length){
      */
     var stepFail=null;
     var jobs=[];
-    var PATCH_ONLY=['firstTokenTimeoutMs','rankCacheMs','lockRounds','demoteOnError'];
+    var PATCH_ONLY=['firstTokenTimeoutMs','rankCacheMs','lockRounds','demoteOnError','queueWaitTimeoutMs'];
     if(!patch || !Object.keys(patch).length || Object.keys(patch).some(function(k){return PATCH_ONLY.indexOf(k)<0;}))
     jobs.push(window.dshCall('/routes/'+encodeURIComponent(r.id)+'/steps',
       {method:'PUT',body:{steps:steps}})

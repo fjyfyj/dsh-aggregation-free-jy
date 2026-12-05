@@ -182,6 +182,9 @@ tecred=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 no
 case "$tecred" in *✓*) say "trae-empty-cred.mjs（Trae 空凭据早退）" "✓";; *) say "trae-empty-cred.mjs（Trae 空凭据早退）" "✗ $tecred"; fail=1;; esac
 # 已安装副本必须与仓库逐文件一致（2026-12-05 漏同步导致插件整个消失）。
 # ⚠️ 这项测的是**装上去的那份**，不是仓库副本 —— 其余用例都发现不了这类事故。
+# 排队等待可调：默认 2 分钟、0=不等、链路优先于环境变量、下推 Qoder、UI 可调。
+qwopt=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/queue-wait-option.mjs 2>&1 | tail -1)
+case "$qwopt" in *✓*) say "queue-wait-option.mjs（排队等待可调）" "✓";; *) say "queue-wait-option.mjs（排队等待可调）" "✗ $qwopt"; fail=1;; esac
 psync=$(timeout 60 node "$JY/tools/verify/profile-sync.mjs" 2>&1 | tail -1)
 case "$psync" in *✓*|*⊘*) say "profile-sync.mjs（已安装副本同步）" "✓";; *) say "profile-sync.mjs（已安装副本同步）" "✗ $psync"; fail=1;; esac
 tcd=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" timeout 60 node dsh-providers-jy/tools/verify/toter-cooldown.mjs 2>&1 | tail -1)
