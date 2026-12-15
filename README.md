@@ -2,9 +2,11 @@
 
 > 聚合多渠道 AI 账号中枢 —— DSH（DeepSeek Harness）Cordis 插件。界面品牌 **JY First!**。
 
-[![版本](https://img.shields.io/badge/版本-2.5.4-blue)](CHANGELOG.md)
+[![版本](https://img.shields.io/github/v/release/fjyfyj/dsh-providers-jy?label=版本&color=blue)](https://github.com/fjyfyj/dsh-providers-jy/releases/latest)
+[![下载](https://img.shields.io/github/downloads/fjyfyj/dsh-providers-jy/total?label=下载)](https://github.com/fjyfyj/dsh-providers-jy/releases)
 [![许可证](https://img.shields.io/badge/许可-MIT-green)](LICENSE)
 [![DSH 插件](https://img.shields.io/badge/DSH-插件-4.0.2%2B-orange)](package.json)
+[![dsh-plugin](https://img.shields.io/badge/topic-dsh--plugin-4c8dff)](https://github.com/topics/dsh-plugin)
 
 把 **31 家** AI 编程渠道的账号、额度、签到、用量集中到一处，并暴露一个本地
 OpenAI 兼容网关（`127.0.0.1:8326`）给别的客户端调用。
@@ -12,6 +14,11 @@ OpenAI 兼容网关（`127.0.0.1:8326`）给别的客户端调用。
 ---
 
 ## 📦 下载安装
+
+> **仓库结构**：本仓库根目录**就是插件本身**（`package.json` / `cordis.patch.yml` /
+> `lib/` 都在根），所以可以直接 `dsh plugin --profile web add github:fjyfyj/dsh-providers-jy`。
+> 旧版的子目录结构和两个早期存档分支已移到 `archive-1.6.9-subdir` 分支，不再在 `main` 上。
+
 
 **最新版本：[`dsh-aggregation-free-jy-2.5.4.tgz`](https://github.com/fjyfyj/dsh-providers-jy/releases/latest)**
 
