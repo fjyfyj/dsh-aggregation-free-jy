@@ -249,9 +249,13 @@ await test('M10 冻结渠道六项计数清零，渠道账号和等于总数', a
 });
 
 // 低危D：同批开关与时刻依次转发，最终返回重新读取的最新状态。
+//
+// ⚠️ 2026-12-14：`intlWebSession`（国际版补一发网页会话）这一支已删除 ——
+//    实测它不产生活跃，只会在账号里留一堆卡在 CREATING 的 `Hi` 会话。
+//    本用例改成用 `enabled` 做「同批多个字段」的载体。
 await test('低危D 自动签到组合 patch 不吞时刻且失败即返回', async () => {
   const calls = [];
-  let doc = { enabled: true, intlWebSession: false, times: ['09:00', '21:00'], jitterMinutes: 0 };
+  let doc = { enabled: true, times: ['09:00', '21:00'], jitterMinutes: 0 };
   const callJetHubMethod = async (_method, payload) => {
     calls.push(JSON.parse(JSON.stringify(payload)));
     if (Object.keys(payload).length === 0) return { ok: true, value: { autoCheckin: { ...doc } } };
@@ -259,14 +263,14 @@ await test('低危D 自动签到组合 patch 不吞时刻且失败即返回', as
     return { ok: true, value: { autoCheckin: { ...doc } } };
   };
   const setAutoCheckin = methodFunction('setAutoCheckin', ['callJetHubMethod'], [callJetHubMethod]);
-  const patch = { intlWebSession: true, times: ['08:00', '20:00'], jitterMinutes: 15 };
+  const patch = { enabled: false, times: ['08:00', '20:00'], jitterMinutes: 15 };
   const result = await setAutoCheckin(patch);
-  assert.deepEqual(calls, [{ intlWebSession: true }, { times: patch.times, jitterMinutes: 15 }]);
+  assert.deepEqual(calls, [{ enabled: false }, { times: patch.times, jitterMinutes: 15 }]);
   assert.deepEqual(result, { ...doc });
   assert.equal(result.jitterMinutes, 15);
   calls.length = 0;
-  await setAutoCheckin({ intlWebSession: false });
-  assert.deepEqual(calls, [{ intlWebSession: false }, {}], '没有时刻字段时读取最终状态');
+  await setAutoCheckin({ enabled: true });
+  assert.deepEqual(calls, [{ enabled: true }, {}], '没有时刻字段时读取最终状态');
 
   const failedCalls = [];
   const failing = methodFunction('setAutoCheckin', ['callJetHubMethod'], [async (_m, payload) => {

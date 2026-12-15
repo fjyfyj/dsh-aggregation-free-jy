@@ -52,4 +52,31 @@ const defaultGroups = context.window.trGroups([{ id: 'b', provider: 'raccoon' },
 assert.deepEqual(Array.from(defaultGroups, (g) => g.provider), ['qoder', 'raccoon']);
 assert.equal(defaultGroups.some((g) => g.provider === 'empty'), false);
 assert.deepEqual(Array.from(defaultGroups[1].accounts, (r) => r.account.id), ['c', 'b'], '默认模式账号顺序必须跟总览一致');
+// 导入入口：选了文件就发内容，没选才发路径。
+// 手机上调起系统文件管理器后只拿得到文件内容，拿不到 /sdcard 宿主路径。
+const sent = [];
+context.dshCall = async (path, opt) => { sent.push([path, opt]); return { accounts: [] }; };
+node('trImportPath').value = '/sdcard/Download/DSH-Go/accounts.json';
+context.window.TR.picked = { name: 'accounts.json', size: 42, text: '{"accounts":[]}' };
+assert.equal(context.window.trImportBody().content, '{"accounts":[]}');
+assert.equal(context.window.trImportBody().path, undefined, '选了文件就不该再带路径');
+await context.window.trPreview();
+assert.equal(sent.at(-1)[0], '/account-transfer/preview');
+assert.equal(sent.at(-1)[1].body.content, '{"accounts":[]}', '预览必须发文件内容');
+assert.equal(sent.at(-1)[1].body.path, undefined);
+context.window.TR.picked = null;
+assert.equal(context.window.trImportBody().path, '/sdcard/Download/DSH-Go/accounts.json', '没选文件时退回路径');
+await context.window.trPreview();
+assert.equal(sent.at(-1)[1].body.path, '/sdcard/Download/DSH-Go/accounts.json');
+assert.equal(sent.at(-1)[1].body.content, undefined);
+node('trImportPath').value = '';
+assert.equal(context.window.trImportBody(), null, '既没文件也没路径时必须返回 null');
+// 文件选择回调：真实 File 的 text() 结果要落到 TR.picked，并把大小显示出来。
+const pickInput = { files: [{ name: 'a.json', size: 2048, text: async () => '{"x":1}' }], value: 'C:\\fakepath\\a.json' };
+context.window.trPickFile(pickInput);
+await new Promise((r) => setTimeout(r, 10));
+assert.equal(context.window.TR.picked.text, '{"x":1}', '选中的文件内容要缓存下来');
+assert.equal(context.window.TR.picked.name, 'a.json');
+assert.match(node('trImportPicked').textContent, /2\.0 KB/, '选完要显示文件名和大小');
+assert.equal(pickInput.value, '', '清空 value 才能重复选同一个文件');
 console.log('transfer-ui ✓');

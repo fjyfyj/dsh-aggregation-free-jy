@@ -12,7 +12,7 @@
 // 渠道级只在「全部账号都试过且全坏」或「单账号渠道」时才记。
 import assert from 'node:assert/strict';
 import { AggregateAdapter } from '../../lib/aggregate-adapter.js';
-import { applyCooldown, noteFailure, isCoolingDown, FAILURE_TTL_MS } from '../../lib/failure-memory.js';
+import { applyCooldown, noteFailure, isCoolingDown, FAILURE_TTL_MS, resetFailureStreaks } from '../../lib/failure-memory.js';
 import { UNUSABLE, NEVER } from '../../lib/aggregate-core.js';
 
 const now = 1_700_000_000_000;
@@ -70,7 +70,13 @@ const now = 1_700_000_000_000;
     assert.equal(out1[0].expiry, UNUSABLE, '冷却期内应折算渠道级');
 
     // 冷却期满后：恢复（billing TTL = 60 分钟）。
-    const out2 = applyCooldown(pool, mem, now + FAILURE_TTL_MS.billing + 1000, UNUSABLE, memByAccount, accountIdsOf);
+    /* ⚠️ 先清连续失败计数：`failureStreak` 是**模块级单例**（2026-12-07 引入动态冷却后），
+       本文件前面几个用例已经让同一个键累积了好几档 ⇒ 这一格测出来的到期时刻是
+       「基础值 × 倍数」，与这里断言的单一 TTL 对不上。
+       清掉之后，这里测的仍然是它本来要测的那件事：**冷却到期就恢复**。 */
+    resetFailureStreaks();
+    const memBilling = noteFailure(new Map(), 'toter', 'deepseek-v4.1-flash\u0000A', 'billing', now);
+    const out2 = applyCooldown(pool, mem, now + FAILURE_TTL_MS.billing + 1000, UNUSABLE, memBilling, accountIdsOf);
     assert.equal(out2[0].expiry, NEVER,
         `billing 冷却（${FAILURE_TTL_MS.billing}ms）到期后应恢复，实际 ${out2[0].expiry}`);
 }

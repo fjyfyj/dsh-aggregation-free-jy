@@ -7,6 +7,23 @@ import { bindAggregateDispatch, aggregateFirstTokenBudgetMs, isInsideAggregateDi
 import { toterCooldownResetAtMs, recordsToterRateLimit } from '../../lib/toter-adapter.js';
 import { xlhCooldownResetAtMs, recordsXlhRateLimit } from '../../lib/xlh-adapter.js';
 
+/**
+ * ⚠️⚠️ **真实缺陷的回归点**（2026-12-08 用户报障）。
+ *
+ * 用户原话：
+ * > 「我的那个账号就两个，两个 19 秒合起来就 38 秒，它为什么会等到 59 秒的？…
+ * >   它不应该 38 秒后就直接跳过，而不是等 59 秒吗？因为它都没账号了呀。」
+ *
+ * 用户算得对。实测时间线 `waited 59006 ms` —— 正好卡在聚合层渠道级上限被切断。
+ * 根因：`loomy` 的 `send()` 裸 `await fetch`、**没有超时**，而
+ * `firstTokenTimeoutMs` 只在**拿到 HTTP 响应之后**的 SSE 消费里生效。
+ * 上游完全可以「接受 TCP 连接、迟迟不返回响应头」⇒ 这一枪永久挂住 ⇒
+ * 每账号预算一次都没机会执行。
+ *
+ * 下面这节直接压 `LoomyAdapter` 的 send 层（不经过聚合的 SSE），
+ * 用 300ms 代表 19 秒，断言「两个账号各用一份预算」。在
+ * `tools/verify/loomy-send-budget.mjs`，见那里的完整说明。
+ */
 const target = (provider, realId) => ({ provider, realId, efforts: [] });
 const drain = async (it) => { const out = []; for await (const c of it) out.push(c); return out; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

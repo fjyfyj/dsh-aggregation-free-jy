@@ -20,10 +20,26 @@ const rule = /\n\.dim-jh-badgePending \{([^}]*)\}/.exec(src);
 assert.ok(rule !== null, '必须存在 .dim-jh-badgePending 的基类规则（1.7.71 曾被误删，见 CHANGELOG）');
 const body = rule[1];
 
-const height = /height:\s*(\d+)px/.exec(body);
-assert.ok(height !== null, '占位胶囊必须显式给 height，不能靠内容撑开');
-const heightPx = Number(height[1]);
-assert.ok(heightPx <= 20, `占位胶囊高度必须 ≤20px（真胶囊 22px），实测 ${heightPx}px`);
+/**
+ * ⚠️⚠️ **2026-12-13 第二轮：基类不许再写 height**（用户报「怎么改大小都不变」）。
+ *
+ * 第一版把 height 做成可调（14/18/22），两个后果都被用户实测抓到：
+ *   · 22 比原来的 18 更大 →「变成肥肥一个大球」；
+ *   · 真正顶框的是**宽度**（它在输入框左边一列，一宽就把输入框挤到下一行），
+ *     改高度在那台机器上看不出任何变化。
+ *
+ * ⇒ 现在高度由内容撑开（缩字号自然变矮变窄），尺寸档位落在 `fontSize` 上。
+ *   判据相应改成两条：基类不写 height + 有字号档的夹取函数（7–10）。
+ */
+assert.equal(/[^-]height:/.test(body), false,
+  '基类不许写死 height：钉死之后缩字号它也不会变矮（「怎么改都没变化」就是这个）');
+
+const clampHelper = /function pendingScaleOf\(capsule\)[\s\S]{0,300}?Math\.min\(10, Math\.max\(7, n\)\)/.exec(src);
+assert.ok(clampHelper !== null,
+  '必须有一个把档位夹到 7–10 的辅助函数（后端也夹，前端不能先渲染出界值）');
+
+const inlineScale = /style: styleOf\(fontPx\)/.exec(src);
+assert.ok(inlineScale !== null, '档位必须以内联 style 落到那颗球上（后端 capsule.dockH 生效的唯一途径）');
 
 const fontSize = /font-size:\s*(\d+(?:\.\d+)?)px/.exec(body);
 assert.ok(fontSize !== null, '必须显式给 font-size，否则继承正文（会明显偏大）');
@@ -36,12 +52,19 @@ assert.ok(Number(lineHeight[1]) <= 1.2, `line-height 必须压紧（≤1.2），
 
 assert.match(body, /white-space:\s*nowrap/, '不得换行');
 
-// 真胶囊的高度作为对照基准：占位必须严格小于它
+/**
+ * 真胶囊（.dim-jh-cap）仍应有显式高度 22px —— 它是**对照基准**：
+ * 占位那颗的高度现在由字号撑开，档位上限 10 号字 × 紧 line-height 算出来
+ * 必然低于 22px（10 × 1.1 ≈ 11px + 4px 内边距 ≈ 15px）。
+ * ⇒ 这里只守「基准没被偷偷改高」，不再拿数值去比（那需要真的排版引擎）。
+ */
 const capRule = /\n\.dim-jh-cap \{([^}]*)\}/.exec(src);
 assert.ok(capRule !== null, '必须存在 .dim-jh-cap 的基类规则');
 const capHeight = Number(/height:\s*(\d+)px/.exec(capRule[1])?.[1] ?? 0);
 assert.ok(capHeight > 0, '真胶囊应有显式高度');
-assert.ok(heightPx < capHeight, `占位（${heightPx}px）必须严格矮于真胶囊（${capHeight}px）`);
+const stepMax = Number(/const STEPS = \[(\d+)/.exec(src)?.[1] ?? 0);
+assert.ok(stepMax > 0 && stepMax < capHeight,
+  `占位最大档（${stepMax} 号字撑开的高度）必须矮于真胶囊（${capHeight}px）`);
 
 // ── ② 文案 ──
 const renderAt = src.indexOf('className: "dim-jh-badgePending"');
@@ -53,7 +76,11 @@ assert.ok([...label].length <= 8, `占位文案必须 ≤8 字符，实测「${l
 assert.ok(!label.includes('待首次请求'), '不得再用「聚合 · 待首次请求」这种长文案');
 
 // ── ③ 完整解释仍在 title 里（文案缩短不能丢信息） ──
-const block = src.slice(src.indexOf('className: "dim-jh-badgePending"'), src.indexOf('className: "dim-jh-badgePending"') + 700);
-assert.match(block, /title:\s*"[^"]*聚合[^"]*渠道/, '缩短文案后，完整说明必须留在 title 里');
+/* ⚠️ 2026-12-13 起 title 是一个**变量**（里面还要动态拼当前高度），
+   所以判据改成「那个变量确实由一句含『聚合』与『渠道』的说明拼出来」。 */
+const titleVar = /const title = \s*`?\[?[\s\S]{0,200}?聚合[\s\S]{0,200}?渠道/.exec(src);
+assert.ok(titleVar !== null, '缩短文案后，完整说明必须留在 title 里');
+const pendingBlock = src.slice(src.indexOf('className: "dim-jh-badgePending"'), src.indexOf('className: "dim-jh-badgePending"') + 700);
+assert.match(pendingBlock, /title,/, '渲染时必须真的把那个 title 挂上去');
 
-console.log('pending-chip ✓ 比真胶囊矮 / 字号压到 10px / 文案 ≤8 字符 / 说明留在 title');
+console.log('pending-chip ✓ 不写死高度（字号档撑开）/ 文案 ≤8 字符 / 说明留在 title');

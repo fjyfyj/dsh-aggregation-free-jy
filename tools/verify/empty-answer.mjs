@@ -107,3 +107,55 @@ const goodAnswer = async function* () {
 }
 
 console.log('empty-answer ✓');
+// ── 3) 徽标延迟（用户 2026-12-07 报障）────────────────────────────────────
+//
+// 「实际上模型已经开始出字了，它还一直那样显示，大概要过个一两分钟它才恢复」
+// 根因：旧实现「首个可见 chunk 只记局部变量，整轮跑完才写 Map」⇒ 一轮几分钟的
+// 长回答期间 `activeProvider()` 恒为 null ⇒ 胶囊一直停在「聚合 · 待发」。
+// 现在改成「出字即提交，失败回滚」。这两条断言把两个方向都钉住：
+//   ① 出字后**立刻**可读（不等整轮结束）；
+//   ② 若该候选随后失败，徽标必须**回滚**，不能停在一个失败渠道上。
+{
+  // ① 长回答：吐一段正文后「挂住」，此时读 activeProvider 必须已经是他。
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const longAnswer = async function* () {
+    yield { type: 'block-start', index: 0, blockType: 'text' };
+    yield { type: 'text-delta', index: 0, text: '长回答的第一段' };
+    await gate;
+    yield { type: 'text-delta', index: 0, text: '继续' };
+    yield { type: 'finish', reason: { kind: 'stop' } };
+  };
+  const { adapter } = adapterWith({ 'a/m1': longAnswer });
+  const iterator = adapter.dispatch([target('a', 'm1')], { messages: [] }, 'combo:y')[Symbol.asyncIterator]();
+  // 吃到第一段正文（block-start + text-delta），此时整轮**远未结束**。
+  const first = await iterator.next();
+  const second = await iterator.next();
+  assert.equal(second.value?.text, '长回答的第一段');
+  assert.equal(adapter.activeProviderByModel.get('combo:y'), 'a',
+    '出字后徽标必须立刻可用（不能等整轮结束）—— 否则长回答期间一直显示「聚合 · 待发」');
+  assert.equal(adapter.activeProvider(), 'a', '不带 canonicalId 的那条读法也要立刻可用');
+  release();
+  while (!(await iterator.next()).done) { /* 吃完整轮 */ }
+  assert.equal(adapter.activeProviderByModel.get('combo:y'), 'a', '正常结束后仍是 a');
+}
+
+// ② 出字后失败 ⇒ 徽标回滚到上一次真正成功的渠道。
+{
+  const failAfterText = async function* () {
+    yield { type: 'block-start', index: 0, blockType: 'text' };
+    yield { type: 'text-delta', index: 0, text: '先说一句' };
+    throw Object.assign(new Error('socket hang up'), { code: 'TRANSPORT' });
+  };
+  const goodAnswer2 = async function* () {
+    yield { type: 'block-start', index: 0, blockType: 'text' };
+    yield { type: 'text-delta', index: 0, text: '好的' };
+    yield { type: 'finish', reason: { kind: 'stop' } };
+  };
+  const { adapter } = adapterWith({ 'a/m1': failAfterText, 'b/m2': goodAnswer2 });
+  adapter.activeProviderByModel.set('combo:z', 'old');
+  adapter.lastActiveProvider = 'old';
+  await drain(adapter.dispatch([target('a', 'm1'), target('b', 'm2')], { messages: [] }, 'combo:z'));
+  assert.equal(adapter.activeProviderByModel.get('combo:z'), 'b',
+    '失败候选的徽标必须被回滚，最终记的是真正跑完的 b');
+}

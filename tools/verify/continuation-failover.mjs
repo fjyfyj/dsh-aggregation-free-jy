@@ -24,6 +24,20 @@ function makeAdapter(scripted, seen) {
             stream(request) {
                 const key = `${request.provider}/${request.model}`;
                 calls.push(key);
+                /* ⚠️⚠️ **模拟宿主 `forAdapter` 的那两行**（真实故障，2026-12-08）。
+                   宿主逐条扫 assistant 消息时写的是：
+                   ```js
+                   const source = message.source;
+                   if (source.replayState === void 0) return message;   // 没有判空
+                   ```
+                   任何**没有 `source`** 的 assistant 消息一进 `ctx.llm.stream(...)`
+                   就抛 `TypeError: Cannot read properties of undefined (reading 'replayState')`。
+                   这条断言必须留在「建流」这一步 —— 那正是它真实抛出的位置。 */
+                for (const message of request.messages ?? []) {
+                    if (message?.role !== 'assistant') continue;
+                    const source = message.source;
+                    if (source.replayState === void 0) continue;
+                }
                 seen.push({ key, messages: request.messages });
                 const chunks = scripted[key];
                 return (async function* () {
@@ -71,6 +85,16 @@ const okTurn = (t) => [
     assert.equal(second[1].content, '前半段的答案。', '草稿正文必须是上一候选真正吐出的内容');
     assert.equal(second[2].role, 'user');
     assert.match(second[2].content, /接着|往下写/, '必须给新模型「接着写」的明确指令');
+    /* ⚠️⚠️ 草稿**必须带 `source`**（真实故障，2026-12-08 用户报障：
+       `aggregate: xlh（…）上游失败：Cannot read properties of undefined (reading 'replayState')`）。
+       宿主 `forAdapter` 读 `message.source.replayState` 不判空 ⇒ 少了它就是 TypeError，
+       而那个 TypeError 会被当成「本候选上游失败」，用户看到的文案还挂着渠道名。 */
+    assert.ok(second[1].source, '草稿消息必须带 source —— 否则宿主 forAdapter 一读就抛 TypeError');
+    assert.equal(second[1].source.kind, 'model', 'source.kind 必须是 model（宿主据此判断要不要剥重放状态）');
+    assert.equal(second[1].source.replayState, undefined,
+        '草稿不带 replayState —— 「有模型来源、但无可重放状态」正是如实回答');
+    assert.notEqual(second[1].source.provider, 'b',
+        '草稿的 source.provider 不得填成本轮真实候选（那会让宿主以为这条历史是本渠道产出的）');
     const allText = chunks.filter((c) => c.type === 'text-delta').map((c) => c.text).join('');
     assert.ok(allText.includes('前半段的答案。'), '用户应能同时看到前后两段');
     assert.ok(allText.includes('接着写完了。'), '续写内容必须到用户手上');

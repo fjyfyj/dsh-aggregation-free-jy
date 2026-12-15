@@ -2,7 +2,7 @@
 
 > 聚合多渠道 AI 账号中枢 —— DSH（DeepSeek Harness）Cordis 插件。界面品牌 **JY First!**。
 
-[![版本](https://img.shields.io/badge/版本-1.7.79-blue)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/版本-2.5.4-blue)](CHANGELOG.md)
 [![许可证](https://img.shields.io/badge/许可-MIT-green)](LICENSE)
 [![DSH 插件](https://img.shields.io/badge/DSH-插件-4.0.2%2B-orange)](package.json)
 
@@ -13,19 +13,19 @@ OpenAI 兼容网关（`127.0.0.1:8326`）给别的客户端调用。
 
 ## 📦 下载安装
 
-**最新版本：[`dsh-aggregation-free-jy-1.7.79.tgz`](https://github.com/fjy/dsh-providers-jy/releases/latest)**
+**最新版本：[`dsh-aggregation-free-jy-2.5.4.tgz`](https://github.com/fjyfyj/dsh-providers-jy/releases/latest)**
 
-所有历史版本见 <https://github.com/fjy/dsh-providers-jy/releases>
+所有历史版本见 <https://github.com/fjyfyj/dsh-providers-jy/releases>
 （每个版本都有 `.tgz` 附件，可按需挑版本回退）。
 
 ### 装到 DSH
 
 ```bash
 # 方式一：下载 .tgz 后本地安装（推荐，最稳）
-dsh plugin --profile web add ./dsh-aggregation-free-jy-1.7.79.tgz
+dsh plugin --profile web add ./dsh-aggregation-free-jy-2.5.4.tgz
 
 # 方式二：直接从 GitHub 装最新
-dsh plugin --profile web add https://github.com/fjy/dsh-providers-jy/releases/latest/download/dsh-aggregation-free-jy-1.7.79.tgz
+dsh plugin --profile web add https://github.com/fjyfyj/dsh-providers-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.4.tgz
 
 # 方式三：开发机直接装目录（改完重启生效）
 dsh plugin --profile web add file:/path/to/dsh-providers-jy

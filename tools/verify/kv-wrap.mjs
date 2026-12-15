@@ -45,9 +45,17 @@ const html = raw.replace(/\/\*[\s\S]*?\*\//g, '');
 // ---- 3) 领取提示的完整文案不得被代码截断 ----
 {
     // 代码里不得对领取文案做 slice/substring
-    const claimLine = /el\.querySelector\('\.kv-clm'\)\.textContent=fmtPts\(a\.clm\)[^\n]*\n([^\n]*)/.exec(html);
-    assert.ok(claimLine !== null, '没找到领取文案的赋值');
-    assert.ok(!/\.(slice|substring|substr)\(/.test(claimLine[0] + claimLine[1]), '领取文案不得再被 slice 截断');
+    /**
+     * ⚠️ 2026-12-12 更新：这段赋值从「一行」变成了**三元表达式**
+     * （WB 的活跃那条腿要单独说一句，见 `wb-claim-badge.mjs`）。
+     * 旧判据锚的是 `textContent=fmtPts(a.clm)` 紧跟换行，改结构后必然红的不是回归。
+     * ⇒ 改成「找到这段赋值所在的整块（到分号为止）」，再检查块里没有截断。
+     */
+    const at = html.indexOf("el.querySelector('.kv-clm').textContent");
+    assert.ok(at !== -1, '没找到领取文案的赋值');
+    // 取到该语句结束（三元里可能有多行，最长给 1200 字符）
+    const block = html.slice(at, at + 1200);
+    assert.ok(!/\.(slice|substring|substr)\(/.test(block.split(';')[0]), '领取文案不得被 slice 截断');
     assert.ok(html.includes('本插件今日已到账'), '完整文案应保留');
 }
 
