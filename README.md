@@ -1,44 +1,59 @@
-# dsh-aggregation-free-jy
+# dsh-aggregation-free-jy · JY First!
 
-> 聚合多渠道 AI 账号中枢 —— DSH（DeepSeek Harness）Cordis 插件。界面品牌 **JY First!**。
+> 把 **31 家** AI 编程渠道的账号、积分、签到、用量集中到一处，并对外暴露一个本地
+> **OpenAI 兼容网关**。DSH（DeepSeek Harness）Cordis 插件。
 
 [![版本](https://img.shields.io/github/v/release/fjyfyj/dsh-providers-jy?label=版本&color=blue)](https://github.com/fjyfyj/dsh-providers-jy/releases/latest)
 [![下载](https://img.shields.io/github/downloads/fjyfyj/dsh-providers-jy/total?label=下载)](https://github.com/fjyfyj/dsh-providers-jy/releases)
 [![许可证](https://img.shields.io/badge/许可-MIT-green)](LICENSE)
-[![DSH 插件](https://img.shields.io/badge/DSH-插件-4.0.2%2B-orange)](package.json)
+[![DSH 插件](https://img.shields.io/badge/DSH-Cordis%20插件-4c8dff)](package.json)
+[![Node](https://img.shields.io/badge/Node-%5E22.19%20%7C%7C%20%3E%3D24-brightgreen)](package.json)
 [![dsh-plugin](https://img.shields.io/badge/topic-dsh--plugin-4c8dff)](https://github.com/topics/dsh-plugin)
 
-把 **31 家** AI 编程渠道的账号、额度、签到、用量集中到一处，并暴露一个本地
-OpenAI 兼容网关（`127.0.0.1:8326`）给别的客户端调用。
+---
+
+## 这是什么
+
+一个人手上往往有好几个 AI 编程助手的账号：字节 TRAE、腾讯 CodeBuddy、讯飞 Loomy、
+商汤小浣熊、MiniMax、魔搭、七牛云……每家每天送一点免费积分，散在十几个 App 里，
+既记不住哪个号还能用、也不知道今天领没领。
+
+这个插件把这些账号**收进一个池子**，统一做四件事：
+
+1. **管账号** —— 一个渠道挂多个号，凭证过期自动续；
+2. **薅积分** —— 到点自动签到，领了多少记进账本；
+3. **当网关** —— 在 `127.0.0.1:8326` 上开一个 OpenAI 兼容端点，任何客户端都能调；
+4. **会改道** —— 把几家渠道串成一条「链路」，一家挂了自动换下一家。
+
+**当前接入：31 家渠道 / 551 个模型条目**（其中 18 家此刻已启用）。
+积分制 29 家、Token 制 2 家（ZCode、小力孩AI）。
 
 ---
 
 ## 📦 下载安装
 
 > **仓库结构**：本仓库根目录**就是插件本身**（`package.json` / `cordis.patch.yml` /
-> `lib/` 都在根），所以可以直接 `dsh plugin --profile web add github:fjyfyj/dsh-providers-jy`。
-> 旧版的子目录结构和两个早期存档分支已移到 `archive-1.6.9-subdir` 分支，不再在 `main` 上。
+> `lib/` 都在根），可以直接装。旧的子目录结构与两个早期存档在
+> `archive-1.6.9-subdir` 分支，不在 `main` 上。
 
+### 最新版本
 
-**最新版本：[`dsh-aggregation-free-jy-2.5.4.tgz`](https://github.com/fjyfyj/dsh-providers-jy/releases/latest)**
-
-所有历史版本见 <https://github.com/fjyfyj/dsh-providers-jy/releases>
-（每个版本都有 `.tgz` 附件，可按需挑版本回退）。
-
-### 装到 DSH
+**[`dsh-aggregation-free-jy-2.5.4.tgz`](https://github.com/fjyfyj/dsh-providers-jy/releases/latest)**
+· 所有历史版本见 [Releases](https://github.com/fjyfyj/dsh-providers-jy/releases)
+（71 个版本，每个都挂 `.tgz`，可挑任意版本回退）。
 
 ```bash
-# 方式一：下载 .tgz 后本地安装（推荐，最稳）
-dsh plugin --profile web add ./dsh-aggregation-free-jy-2.5.4.tgz
-
-# 方式二：直接从 GitHub 装最新
+# 方式一：直接从 GitHub 装最新（推荐）
 dsh plugin --profile web add https://github.com/fjyfyj/dsh-providers-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.4.tgz
 
-# 方式三：开发机直接装目录（改完重启生效）
-dsh plugin --profile web add file:/path/to/dsh-providers-jy
+# 方式二：下载 .tgz 后本地安装
+dsh plugin --profile web add ./dsh-aggregation-free-jy-2.5.4.tgz
+
+# 方式三：直接装仓库目录（改完重启生效）
+dsh plugin --profile web add github:fjyfyj/dsh-providers-jy
 ```
 
-### 装完必须完全重启 DSH
+### ⚠️ 装完必须完全重启 DSH
 
 **不是刷新网页** —— 后端 `.js` 改动要重启 App 才生效；纯前端改动（界面文案、
 胶囊样式）刷新页面即可。
@@ -52,41 +67,151 @@ dsh plugin --profile web add file:/path/to/dsh-providers-jy
   name: 'dsh-aggregation-free-jy'
 ```
 
+> `.tgz` **不含 `node_modules`**。目标机 profile 的顶层依赖版本偏旧时，直接整目录
+> 替换会让插件加载挂在 `undici` 上 —— 用 `dsh plugin add` 让 pnpm 按声明装依赖最稳。
+> 详见 [`docs/发布流程.md`](docs/发布流程.md)。
+
 ---
 
-## 🧩 它能做什么
+## 🧩 核心能力
 
-| 能力 | 说明 |
+### 一、多账号池
+
+每个渠道可挂多个账号。调度规则：
+
+- **快过期先用** —— 积分按「什么时候重置」排序，先烧今天就过期的；
+- **每个账号各自 20 秒首字窗口** —— 一个号没出字只换这个号，不牵连整条链路；
+- **免费号排前面**，付费号兜底；
+- **临时故障只降级不封号**，几分钟自愈；只有真·账号级封禁才写永久标记。
+
+### 二、聚合链路（路由）
+
+把任意几家渠道的同名模型、或不同模型**串成一条链路**，模型选择器里只显示一个
+「聚合」条目：
+
+| 特性 | 说明 |
 |---|---|
-| **多渠道聚合** | CodeArts、Buddy、WorkBuddy、Qoder、MiniMax、Trae、Cline、ZCode、小力孩、肖恩、CodeBuddy 等 31 家 |
-| **多账号池** | 每渠道可挂多号，按「快过期先用」轮换，**每个账号各自 20 秒首字窗口**，全挂了才换渠道 |
-| **聚合渠道** | 把多家渠道组成一条「链路」，任一家失败自动改道；临时故障只降级不封号，几分钟自愈 |
-| **静默续期** | 凭证到期前自动刷新，失败留 journal |
-| **积分领取** | 一键签到 / 自动签到（带点击回执）、余额保鲜、领取明细 |
-| **本地网关** | `127.0.0.1:8326`，`/v1/chat/completions`、`/v1/models` 等标准端点 |
-| **用量账本** | Token 用量、积分流水、调用日志；总览与明细同源 |
-| **秒开面板** | 账号中枢先骨架秒渲染，模型目录后台补齐 |
+| 自动改道 | 一家失败自动换下一家，对上层完全透明 |
+| 积分优先级 | 选择模型时按「积分是否今天重置」排序，先烧会作废的 |
+| 每步可调 | 每步可单独设 maxTokens、思考强度、提示词前缀 |
+| 排队等待 | 高级模式可调，默认 2 分钟 |
+| 只降级不封号 | 临时故障留冷却，不写永久标记 |
 
-### 输入框右侧的余额胶囊
+### 三、积分签到
 
-输入框旁那颗小胶囊显示当前渠道的余额；点开是完整面板：全池读数、逐账号额度、
-一键领取、自动签到开关、轮换设置。切到聚合渠道时它会显示「聚合 · 待发」占位，
-发完第一条消息后自动换成真实渠道与积分。
+- 一键签到、「全部领取」、自动签到开关（点下去给回执，不静默）；
+- 领取明细逐条记账（哪个号、多少分、什么时候）；
+- 余额保鲜：面板显示的是缓存读数，带刷新时间；
+- 每家签到方式不同 —— 有的 OAuth、有的 API Key、有的账号密码，插件各自适配。
+
+### 四、本地网关
+
+`http://127.0.0.1:8326`，OpenAI 兼容：
+
+| 端点 | 说明 |
+|---|---|
+| `POST /v1/chat/completions` | 标准 Chat Completions，支持流式 SSE |
+| `POST /v1/responses` | OpenAI Responses 形态 |
+| `GET /v1/models` | 模型列表 |
+| `GET /health` | 健康检查 |
+
+另有 `/dsh/*` 一组面板数据接口，需要 `X-Device-Key` 头。局域网访问可开关，
+多设备各持一把独立 device key。
+
+### 五、用量账本
+
+Token 用量、积分流水、调用记录。**总览与明细同源** —— 不会出现「上面说用了 10 万、
+点进去加起来 8 万」这种对不上的情况。调用记录带时间线，能看每次请求走了哪家、
+用了哪个号。
+
+### 六、输入框旁的余额胶囊
+
+输入框右边一颗小胶囊显示当前渠道余额；点开是完整面板：全池读数、逐账号额度、
+一键领取、自动签到开关、轮换设置。切到聚合渠道时显示「聚合 · 待发」占位，
+发完第一条消息自动换成真实渠道与积分。
+
+---
+
+## 🏢 支持的渠道（31 家）
+
+| 渠道 | 标识 | 登录方式 |
+|---|---|---|
+| CodeArts（华为云） | `codearts` | OAuth |
+| CodeBuddy（腾讯） | `buddy` | 手机号登录 |
+| WorkBuddy（国际版） | `workbuddy` | 账号密码 |
+| LobsterAI（有道） | `lobsterai` | OAuth |
+| Qoder / Qoder 中国版 | `qoder` / `qodercn` | OAuth |
+| TRAE（字节） | `trae` | 手机号 + Token 续期 |
+| Cline | `cline` | OAuth |
+| Loomy（讯飞） | `loomy` | OAuth |
+| Raccoon（商汤） | `raccoon` | OAuth |
+| MiniMax Code 中国版 / 国际版 | `minimax` / `minimaxintl` | 账号密码 |
+| ZCode（智谱） | `zcode` | OAuth |
+| OpenCode | `opencode` | API Key |
+| Gemini Code Assist | `gemini` | OAuth |
+| OfficeAce（华为 ModelArts） | `officeace` | 华为云 OAuth + DPoP |
+| Accio（阿里） | `accio` | OAuth |
+| AStudio（讯飞） | `astudio` | OAuth |
+| AutoClaw 智谱版 / 国际版 | `autoclaw` / `autoclawintl` | OAuth |
+| ModelScope（魔搭） | `modelscope` | API Key |
+| Qiniu（七牛云） | `qiniu` | API Key |
+| Codely（Unity） | `codely` | OAuth |
+| MonkeyCode / 国际站 | `monkeycode` / `monkeycodeintl` | OAuth |
+| 百智云 | `baizhi` | API Key |
+| 腾讯 Marvis | `marvis` | OAuth |
+| 超级麦吉 / 国际版 | `magicrew` / `magicrewintl` | OAuth |
+| 小力孩AI | `xlh` | 账号密码（Token 制） |
+| 肖恩AI | `toter` | 账号密码 |
+
+> 渠道的上游接口随时会改。插件按「一个渠道一个适配器」组织，改一家不影响别家。
 
 ---
 
 ## ⚙️ 环境要求
 
-- DSH（DeepSeek Harness）能提供 `@deepseek-ai/cordis ^4.0.2` 等 peer 的版本
-- Node.js `^22.19.0 || >=24.0.0`（DSH 内置运行时）
-- 客户端注入的 5 个官方包（由宿主提供）
+| 项 | 要求 |
+|---|---|
+| DSH | 能提供 `@deepseek-ai/cordis ^4.0.2` 等 peer 的版本 |
+| Node.js | `^22.19.0 \|\| >=24.0.0`（DSH 内置运行时） |
+| 客户端注入 | 5 个官方包（由宿主提供，不用自己装） |
+| 磁盘 | 插件本体约 4.3 MB（不含依赖） |
 
 ---
 
 ## 💾 数据存放
 
-账号凭据在 `$DSH_HOME/.credentials.yaml`；账号池 / 积分 / 账本 / 设置在
-`$DSH_HOME/jet-hub/`。**都不在插件目录里** —— 升级或改插件名不会丢数据。
+| 内容 | 位置 |
+|---|---|
+| 账号凭据 | `$DSH_HOME/.credentials.yaml` |
+| 账号池 / 积分 / 账本 / 设置 | `$DSH_HOME/jet-hub/` |
+
+**都不在插件目录里** —— 升级、改名、换版本都不会丢数据。
+
+---
+
+## 🛠️ 开发与校验
+
+仓库自带 **116 项**回归闸门（`tools/verify/`），每条都对应一个真实踩过的坑：
+
+```bash
+# 全量回归
+bash tools/verify/regress.sh
+
+# 单跑某条
+node tools/verify/gateway-body-budget.mjs
+```
+
+| 目录 | 内容 |
+|---|---|
+| `lib/` | 338 个模块：适配器、账号池、网关、账本、客户端 |
+| `lib/client/jet-hub.js` | 客户端面板（浏览器 bundle） |
+| `lib/ui/zhishu.html` | 账号中枢页面 |
+| `tools/verify/` | 回归闸门 |
+| `tools/pack.sh` | 打 `.tgz`（排除 `tools`，避免包变胖） |
+| `docs/` | 结构地图、胶囊规格、发布流程 |
+
+> **改完代码必须重启引擎**才生效。验证 `apply` 行为指纹不变可确认只是修 bug、
+> 没动已验过的行为。
 
 ---
 
@@ -94,14 +219,13 @@ dsh plugin --profile web add file:/path/to/dsh-providers-jy
 
 | 名字 | 用途 | 当前值 |
 |---|---|---|
-| 包名（npm / 安装标识） | `package.json.name`、`cordis.patch.yml.name`、客户端 bundle id / PLUGIN_ID / slot key | `dsh-aggregation-free-jy` |
-| 界面品牌名 | 插件栏标题 `locale/*.json meta.title`、侧栏/设置 label、面板品牌 tag | `JY First!` |
-| Cordis fiber 名 | `lib/index.js` 的 `export const name`，日志/诊断前缀 | `codearts-auth`（内部标识，保留） |
-| patch 行 id | `cordis.patch.yml` 的 `id`，跨 patch 引用锚点 + settings 命名空间 | `codearts-auth`（内部标识，保留） |
+| 包名 | `package.json.name`、`cordis.patch.yml.name`、客户端 bundle id | `dsh-aggregation-free-jy` |
+| 界面品牌名 | 插件栏标题、侧栏/设置 label、面板品牌 tag | `JY First!` |
+| Cordis fiber 名 | `lib/index.js` 的 `export const name`，日志前缀 | `codearts-auth`（内部标识，保留） |
+| patch 行 id | `cordis.patch.yml` 的 `id`，跨 patch 引用锚点 | `codearts-auth`（内部标识，保留） |
 
-内部持久化标识（`SCHEMA='dsh-providers-fjy/...'`、`Symbol.for('dsh-providers-fjy/...')`、
-`LEDGER_TAB_ID`、`fjy-` 设备 key 前缀）**刻意保留旧前缀**：读取不按 schema 过滤、
-数据文件名不由包名派生，改了反而会让旧数据读不到。用户不可见，无收益。
+内部持久化标识（`SCHEMA='dsh-providers-fjy/...'`、`fjy-` 设备 key 前缀）**刻意保留
+旧前缀**：改了反而会让旧数据读不到。用户不可见，无收益。
 
 ---
 
@@ -109,31 +233,45 @@ dsh plugin --profile web add file:/path/to/dsh-providers-jy
 
 | 文件 | 内容 |
 |---|---|
-| [`CHANGELOG.md`](CHANGELOG.md) | 逐版本变更记录（含每次改动的原因与踩过的坑） |
+| [`CHANGELOG.md`](CHANGELOG.md) | 逐版本变更记录，含每次改动的原因与踩过的坑 |
 | [`docs/B4-拆分结构地图.md`](docs/B4-拆分结构地图.md) | 模块拆分后的结构地图 |
 | [`docs/capsule-v4-spec.md`](docs/capsule-v4-spec.md) | 输入框胶囊 v4 的接口与口径 |
 | [`docs/路由链路待改问题本.md`](docs/路由链路待改问题本.md) | 路由/链路的待办与已知问题 |
+| [`docs/发布流程.md`](docs/发布流程.md) | 打包、打 tag、发 Release 的完整步骤 |
 | [`BUG审查清单-2026-12-02.md`](BUG审查清单-2026-12-02.md) | 一次全量 BUG 审查的清单与结论 |
 
 ---
 
 ## 📈 版本要点
 
-- **1.0.0** 独立身份基线（从旧包演化，代码逐字一致，只改身份）
-- **1.1.0** 删客户端死代码 12 346 行（−58%）
-- **1.2.0** 渠道列表串行改并发（6.9s → 1~2s）
-- **1.3.0** 秒开骨架端点（渠道数据毫秒级，模型后台补齐）
-- **1.3.1** 修复「正在加载账号中枢」卡顿（网关状态 RPC 跳过冷启全量目录采集，提速 10 倍+）
-- **1.4.0** 包名改为 `dsh-aggregation-free-jy`，界面品牌统一为 `JY First!`
-- **1.5.0** 下线侧栏 Token 用量标签页
-- **1.7.0–1.7.3** 聚合派发改为**每账号各自首字预算**；临时故障软降级（不封号）
-- **1.7.70–1.7.72** 清理客户端死代码：删掉 1 335 行永不执行的 JS + 2 195 行死 CSS
-- **1.7.73** 肖恩余额改取「永久额度」字段（真实剩余）；失败文案不再自相矛盾
-- **1.7.74** 自动签到开关点下去给回执
-- **1.7.75–1.7.77** 三组逐字节相同的实现收敛成共享模块
-- **1.7.78–1.7.79** 修回被误删的占位胶囊样式并把它改小改短
+| 版本 | 内容 |
+|---|---|
+| 1.0.0 | 独立身份基线（从旧包演化，只改身份） |
+| 1.1.0 | 删客户端死代码 12 346 行（−58%） |
+| 1.2.0 | 渠道列表串行改并发（6.9s → 1~2s） |
+| 1.3.0–1.3.1 | 秒开骨架端点；修「正在加载账号中枢」卡顿（提速 10 倍+） |
+| 1.4.0 | 包名改为 `dsh-aggregation-free-jy`，品牌统一 `JY First!` |
+| 1.7.0–1.7.3 | 聚合派发改**每账号各自首字预算**；临时故障软降级 |
+| 1.7.70–1.7.72 | 清死代码：1 335 行永不执行的 JS + 2 195 行死 CSS |
+| 1.7.75–1.7.77 | 三组逐字节相同的实现收敛成共享模块 |
+| 1.8–1.9 | 网关多端点、设备 key、局域网访问 |
+| 2.0–2.4 | 用量账本、调用记录时间线、商汤设备号派生与多账号错开 |
+| 2.5.0–2.5.2 | 商汤签到状态如实上报；设备号按账号稳定派生 |
+| **2.5.3** | TRAE 流内 4011 如实说明「SOLO 通道被限流」，不再报成额度不足 |
+| **2.5.4** | 代码审查修复 6 条：请求体上限、密钥不进 URL、失败路径走 logger、落盘节流、探针裁剪、重复 stop |
 
-详见 [`CHANGELOG.md`](CHANGELOG.md)。
+完整记录见 [`CHANGELOG.md`](CHANGELOG.md)。
+
+---
+
+## ⚠️ 已知限制
+
+- **TRAE 的 SOLO 通道会被限流**（业务码 `4011`）。实测换号/换模型/换通道/跨日都
+  无效，只有 `deepseek-V3` 与 `doubao-2.0-mini` 走 `git_ai` 通道能出字。属上游
+  通道级限制，插件侧无法绕过。
+- **商汤小浣熊签到**目前需要人机验证，插件会如实提示「去点」，不会伪造验证。
+- **登录态在沙箱里读不到**：插件只对自己的账号池负责，不读系统里其它 App 的数据。
+- 各家上游接口随时可能变，某个渠道突然不可用通常是上游改了东西。
 
 ---
 
