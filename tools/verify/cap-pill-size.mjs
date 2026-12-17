@@ -79,17 +79,25 @@ const strip = (src) => src
     assert.notEqual(at, -1, '要有 UsageBadgeActive');
     const nextFn = client.indexOf('\nfunction ', at + 10);
     const comp = strip(client.slice(at, nextFn === -1 ? undefined : nextFn));
-    assert.match(comp, /setCapFz\(next\)/, '点击后要本地先换档');
-    assert.match(comp, /writeCapsule\(\{ pillFz: next \}\)/, '点击后要落库（不是只改本地）');
+    assert.match(comp, /setCapFz\(next\)/, '长按换档要本地先换');
+    assert.match(comp, /writeCapsule\(\{ pillFz: next \}\)/, '换档后要落库（不是只改本地）');
     const localAt = comp.indexOf('setCapFz(next)');
     const writeAt = comp.indexOf('writeCapsule({ pillFz: next })');
     assert.ok(localAt > 0 && writeAt > localAt, '必须先本地生效再落库');
     assert.match(comp, /setCapFz\(previous\)/, '写失败必须回滚到上一个值');
-    /* 点胶囊不再直接展开面板 —— 否则调大小要先开面板，而面板自己就会顶输入区。 */
-    assert.match(comp, /onClick,/, '胶囊的 onClick 要走换档处理器');
-    assert.match(comp, /onContextMenu:/, '长按/右键仍要能打开面板');
-    assert.match(comp, /onPointerDown,/,  '手机上要有 pointer 长按兜底（onContextMenu 部分 WebView 不触发）');
-    assert.match(comp, /fired/, '长按触发后随后的 click 不能再换档（否则一次长按 = 开面板 + 又缩一档）');
+    /* 用户 2026-12-17 更正：点击 = 展开面板（主操作），长按 = 换尺寸（低频操作）。 */
+    const clickAt = comp.indexOf('const onClick = () => {');
+    const clickBody = comp.slice(clickAt, clickAt + 400);
+    assert.match(clickBody, /setOpen\(/, '点击必须展开/收起面板（主操作保持原样）');
+    assert.equal(/cycleSize\(\)/.test(clickBody), false, '点击不得换尺寸 —— 换尺寸放在长按');
+    const downAt = comp.indexOf('const onPointerDown =');
+    const downBody = comp.slice(downAt, downAt + 400);
+    assert.match(downBody, /setTimeout\(fireLongPress, 500\)/, '长按（pointer 计时 500ms）触发换档');
+    assert.match(comp, /const fireLongPress = \(\) => \{[\s\S]{0,120}?cycleSize\(\)/, '长按触发换档');
+    assert.match(comp, /onPointerDown,/, '按钮要挂 pointer 长按');
+    assert.match(comp, /fired/, '长按触发后随后的 click 不能再展开面板（否则一次长按 = 换档 + 又开面板）');
+    assert.match(comp, /onContextMenu:/, '桌面右键也要能换档');
+    assert.match(comp, /长按换尺寸/, '提示文案要说明「长按换尺寸」');
 }
 
 // ── ④ 设置页：同一份字段 ────────────────────────────────────────────────
@@ -102,4 +110,4 @@ const strip = (src) => src
     assert.match(page, /capSetPill\('\+h\+'\)/, '档位按钮要能点');
 }
 
-console.log('cap-pill-size ✓ pillFz 9–11 / 不写死高度 / 点胶囊换档当场生效 / 失败回滚 / 与 dockH 分开');
+console.log('cap-pill-size ✓ pillFz 9–11 / 不写死高度 / 点击开面板、长按换档 / 失败回滚 / 与 dockH 分开');

@@ -15,8 +15,8 @@ place, with a local OpenAI-compatible gateway. One plugin for all of them.
   `/v1/responses`, `/v1/models`, and `/health`.
 - **Usage ledger**: token usage, credit ledger, call history — summary and detail
   come from the same source.
-- **Composer capsule**: shows the current provider's balance; tap to cycle its size
-  (font 9 / 10 / 11 px), long-press to open the full pool panel.
+- **Composer capsule**: shows the current provider's balance; tap to open the panel,
+  long-press to cycle its size (font 9 / 10 / 11 px).
 
 ## Install
 
