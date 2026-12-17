@@ -1,5 +1,37 @@
 # 变更记录
 
+## 2.5.7 — 2026-12-17
+
+**修复「额度确认用尽」与「查不到」的归因链（3 个真问题）。**
+
+### 实测发现
+
+1. `aggregate-adapter.js` 的 `rejectedWhy` 映射只认 `unknown` / `no-account`，
+   **把 `lastReasonOf` 明确上报的 `exhausted` 丢掉了**（落到默认值）。
+2. 同一个 `no-balance` 两处文案**相反**：拒绝原因说「额度已确认用尽（余额为 0）」，
+   诊断标签说「查不到额度（可能已用尽）」。且拿不到归因时默认落 `no-balance`
+   ⇒ 把「不知道」说成「确认用尽」。
+3. `reportCause` 只接到了 buddy 系 / lobsterai / trae / qoder 四家，其余 8 家
+   （accio、loomy、xlh、raccoon、codearts、zcode、officeace、modelscope）
+   的折算原语在查询失败时直接 `catch` 返回 `UNUSABLE` ⇒ 探针看不到异常，一律判成
+   `exhausted`。实测 accio 的 token 已过期（`NOT_LOGIN`），却被标成「额度已确认用尽」。
+
+### 改法
+
+- adapter 映射：`exhausted → no-balance`、`unknown → balance-unknown`、
+  `no-account → no-account`；**默认改 `balance-unknown`**（拿不到归因不谎称用尽）。
+- 标签表与面板文案统一：`no-balance` = 「额度已确认用尽（余额为 0）」，
+  `balance-unknown` = 「余额查不到（不是额度用尽）」。
+- 探针：`accountCause !== 'exhausted'` 一律按 `unknown` 处理（没上报成因也算查不到）。
+- 所有折算原语补上 `reportCause`：loomy / xlh / toter / raccoon / accio / codearts /
+  officeace / modelscope / marvis / autoclaw / monkeycode / baizhi / astudio /
+  minimax / zcode / magicrew，并在 `provider-expiry.js` 全部透传。
+- 新增闸门 `cause-attribution.mjs`（4 段判据 + 源码普查），反向自检通过。
+
+### 回归
+
+全量 **119 项通过**，`apply` 行为指纹 `4e8a95a6d3ee248e` 不变。
+
 ## 2.5.6 — 2026-12-17
 
 **链路排序切换的界面提示同步成「免费优先 → 按积分到期排序」。**
