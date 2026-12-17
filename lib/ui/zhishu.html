@@ -5704,7 +5704,7 @@ if(CHANNELS.length){
            「太大」要解决的是**外框与留白**（见 `.rt-card.rt-builtin` 的 padding/圆角），
            不是字号与文字量 —— 上一版把两件事混在一起，缩得字都看不全。 */
         var tip = on
-          ? '已开启：候选按「临期升序」排 —— 越早作废的额度先用掉，同档再挑便宜的'
+          ? '已开启：候选按「免费优先 → 按积分到期排序」排 —— 免费的先用，再按越早到期的先用掉'
           : '已关闭：候选按你在账号池里拖出来的手工顺序走，临期不再优先';
         h+='<div class="rt-card rt-builtin'+(on?'':' off')+'">'
           +'<div class="rt-h" style="cursor:default">'
@@ -5786,7 +5786,7 @@ if(CHANNELS.length){
         +'<div class="rt-acts" style="margin-top:6px">'
         +'<span class="rt-act" onclick="window.toggleRouteOrder('+ci+')">'
           +'<span class="material-icons">'+(r.order==='expiry'?'bolt':'format_list_numbered')+'</span>'
-          +(r.order==='expiry'?'快过期优先':'按顺序')+'</span>'
+          +(r.order==='expiry'?'免费→到期优先':'按顺序')+'</span>'
         /* ⚠️ 「只用临期额度」开关：开着时高亮，让用户一眼看出「这条链路不会动永久额度」。
            关着时不显眼（默认状态），避免误以为已经开了。 */
         +'<span class="rt-act'+(r.expiryOnly?' warn':'')+'" onclick="window.toggleRouteExpiryOnly('+ci+')" '
@@ -5912,7 +5912,7 @@ if(CHANNELS.length){
     };
     arr.forEach(function(r){
       ROUTES.push({id:r.id, name:r.name, on:!!r.on,
-        /* order：manual = 严格按你排的顺序；expiry = 按临期优先（快过期先烧） */
+        /* order：manual = 严格按你排的顺序；expiry = 免费优先 → 按积分到期排序 */
         order:(r.order==='expiry'?'expiry':'manual'),
         /* ⚠️ 「只用临期额度」开关（用户 2026-11-30 要求）：
            true ⇒ 临期烧完就停，不用永久额度；false（默认）⇒ 临期用完回落永久。 */
@@ -5932,13 +5932,13 @@ if(CHANNELS.length){
     if(builtin && typeof builtin==='object') window.LUCKY_ON = builtin.on === true;
     /* ⚠️ 内置「幸运儿」链路：它其实就是 aggregate 渠道的选号策略
        （`aggregateOrderMode: 'expiry'` → `rankCandidates` 按**临期升序**排，
-       越早作废的先被用掉，同档再挑便宜的）。功能本身真有其事，只是以前
+       越早作废的先被用掉；免费优先）。功能本身真有其事，只是以前
        藏在账号池设置里、路由列表里看不到。这里把它作为一条**只读**链路
        展示，固定排在全部自建链路之后（用户 2026-11-21 要求）。 */
     ROUTES.push({
       id:'__builtin_lucky__', name:'幸运儿（随机 · 优先快过期）', on:true,
       steps:[], builtin:true,
-      note:'没登录账号池设置里那条「按临期折算排序」：越早作废的额度先用，同档挑便宜的那家',
+      note:'没登录账号池设置里那条「按临期折算排序」：免费优先，再按积分到期排序（越早到期的先用）',
     });
     window.__routesLive = true;
     render();
@@ -6264,7 +6264,7 @@ if(CHANNELS.length){
     });
   };
 
-  /* 单条链路的排序开关：manual（严格按顺序）↔ expiry（自动挑快过期的先用） */
+  /* 单条链路的排序开关：manual（严格按顺序）↔ expiry（免费优先 → 按积分到期排序） */
   window.toggleRouteOrder=function(ci){
     var r=ROUTES[ci]; if(!r) return;
     if(!(window.API_LIVE && window.API_LIVE())){ toast('未接接口，改不了'); return; }
@@ -6274,7 +6274,7 @@ if(CHANNELS.length){
     render();
     window.__routesSave(ci, {order: next});
     toast(next==='expiry'
-      ? '「'+r.name+'」改为：自动挑快过期的先用'
+      ? '「'+r.name+'」改为：免费优先 → 按积分到期排序'
       : '「'+r.name+'」改为：严格按你排的顺序');
   };
 
@@ -7047,7 +7047,7 @@ if(CHANNELS.length){
       .then(function(d){
         window.LUCKY_ON = !!(d && d.on);
         toast(window.LUCKY_ON
-          ? '幸运儿已开启：按临期升序选号（越早作废先用）'
+          ? '幸运儿已开启：按「免费优先 → 按积分到期排序」选号（免费的先用，再越早到期的先用）'
           : '幸运儿已关闭：按手工顺序选号');
         render();
       })
