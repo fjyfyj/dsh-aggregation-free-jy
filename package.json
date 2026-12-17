@@ -89,12 +89,12 @@
     "bin": {
         "dsh-aggregation-free-jy": "./lib/doctor.js"
     },
-    "homepage": "https://github.com/fjyfyj/dsh-providers-jy#readme",
+    "homepage": "https://github.com/fjyfyj/dsh-aggregation-free-jy#readme",
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/fjyfyj/dsh-providers-jy.git"
+        "url": "git+https://github.com/fjyfyj/dsh-aggregation-free-jy.git"
     },
     "bugs": {
-        "url": "https://github.com/fjyfyj/dsh-providers-jy/issues"
+        "url": "https://github.com/fjyfyj/dsh-aggregation-free-jy/issues"
     }
 }
