@@ -1,5 +1,56 @@
 # 变更记录
 
+## 2.5.8 — 2026-12-17
+
+**统一命名：一个插件只留一个名字（`dsh-aggregation-free-jy`），并自动迁移旧数据目录。**
+
+### 用户报障
+
+> 「我的这个插件好像搞了很多个名字，在仓库里面看，都不知道这插件到底叫啥名。」
+> 「数据目录也改成那个名字，但别把之前的数据弄丢了。」
+
+改名前插件有 **9 套名字**：包名 `dsh-aggregation-free-jy`、界面品牌 `JY First!`、
+fiber 名 `codearts-auth`、patch 行 id `codearts-auth`、数据目录 `jet-hub/`、
+schema 前缀两套（`dsh-providers-fjy/*` 与 `dsh-codearts-auth/*`）、设备 key 前缀 `fjy-`、
+环境变量 `DSH_JET_HUB_*`。
+
+### 改动
+
+| 项 | 旧 | 新 |
+|---|---|---|
+| Cordis fiber 名 | `codearts-auth` | `dsh-aggregation-free-jy`（与包名一致） |
+| 日志前缀 | `[codearts-auth]` | `[dsh-aggregation-free-jy]` |
+| 数据目录 | `$DSH_HOME/jet-hub/` | `$DSH_HOME/dsh-aggregation-free-jy/` |
+| schema 前缀 | `dsh-providers-fjy/*` / `dsh-codearts-auth/*` | `dsh-aggregation-free-jy/*` |
+| 备份格式 | `dsh-codearts-auth/backup` | `dsh-aggregation-free-jy/backup`（旧格式仍接受） |
+| 环境变量 | `DSH_JET_HUB_STATE_DIR` | `DSH_AGGREGATION_FREE_JY_STATE_DIR`（旧名继续生效） |
+| 作者 | `fjy` | `fjyfyj` |
+
+**保留不改**：界面品牌 `JY First!`（用户决定）；patch 行 id `codearts-auth`
+（跨 patch 引用锚点，改了已安装用户的 `cordis.patch.yml` 会对不上）；
+设备 key 前缀 `fjy-`（已发出去的 key 会失效）；内部 `Symbol.for` 键。
+
+### 数据不丢（用户最担心的事）
+
+- **首次启动自动迁移**：新目录不存在、旧目录存在时，把旧目录**复制**到新目录
+  （`cpSync` 到临时目录再 `rename` 原子完成；失败清掉半截临时目录并退回旧目录读取，
+  不会留下半截新目录让下次误判「已迁移」）。
+- 旧目录 `jet-hub/` **原样保留**，不删任何数据 ⇒ 可随时回滚。
+- 迁移幂等：新目录已存在就什么都不做；新目录已有数据时**不会被旧数据覆盖**。
+- schema 读取兼容旧前缀（`capability-probes.json` 是唯一校验 schema 的 store，
+  已显式兼容两套旧前缀；其余 store 本就读得宽松）。备份导入接受旧格式。
+
+### 闸门
+
+新增 `tools/verify/naming-unification.mjs`（4 组判据）：常量值；**真跑迁移**
+（复制内容一致、旧目录保留、无残留临时目录、幂等、新目录不被覆盖、全新安装）；
+schema 新旧兼容 + 写出新前缀；源码约束（必须 cpSync + rename）。
+反向自检：去掉迁移复制 → 红；把目录名改回 `jet-hub` → 红。
+
+### 回归
+
+全量 **120 项通过**，`apply` 行为指纹 `4e8a95a6d3ee248e` 不变。
+
 ## 2.5.7 — 2026-12-17
 
 **修复「额度确认用尽」与「查不到」的归因链（3 个真问题）。**

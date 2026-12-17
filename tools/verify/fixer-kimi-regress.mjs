@@ -189,7 +189,7 @@ try {
     doc.unretryableSlots = { zcode: '2026-12-02#09:00', buddy: '2026-12-02#21:00' };
     await store.save(doc);
     assert.equal(store.kind, 'file');
-    const persisted = JSON.parse(await readFile(join(tempRoot, 'jet-hub', 'auto-checkin.json'), 'utf8'));
+    const persisted = JSON.parse(await readFile(join(tempRoot, 'dsh-aggregation-free-jy', 'auto-checkin.json'), 'utf8'));
     assert.deepEqual({ ...persisted.unretryableSlots }, doc.unretryableSlots);
     assert.deepEqual({ ...store.load().unretryableSlots }, doc.unretryableSlots);
   });

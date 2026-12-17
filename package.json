@@ -73,9 +73,9 @@
     },
     "type": "module",
     "types": "lib/types/index.d.ts",
-    "version": "2.5.7",
+    "version": "2.5.8",
     "author": {
-        "name": "fjy"
+        "name": "fjyfyj"
     },
     "keywords": [
         "dsh",

@@ -184,7 +184,7 @@ Token 用量、积分流水、调用记录。**总览与明细同源** —— �
 | 内容 | 位置 |
 |---|---|
 | 账号凭据 | `$DSH_HOME/.credentials.yaml` |
-| 账号池 / 积分 / 账本 / 设置 | `$DSH_HOME/jet-hub/` |
+| 账号池 / 积分 / 账本 / 设置 | `$DSH_HOME/dsh-aggregation-free-jy/`（首次启动自动从旧 `jet-hub/` 复制，旧目录保留） |
 
 **都不在插件目录里** —— 升级、改名、换版本都不会丢数据。
 
@@ -222,8 +222,11 @@ node tools/verify/gateway-body-budget.mjs
 |---|---|---|
 | 包名 | `package.json.name`、`cordis.patch.yml.name`、客户端 bundle id | `dsh-aggregation-free-jy` |
 | 界面品牌名 | 插件栏标题、侧栏/设置 label、面板品牌 tag | `JY First!` |
-| Cordis fiber 名 | `lib/index.js` 的 `export const name`，日志前缀 | `codearts-auth`（内部标识，保留） |
-| patch 行 id | `cordis.patch.yml` 的 `id`，跨 patch 引用锚点 | `codearts-auth`（内部标识，保留） |
+| Cordis fiber 名 | `lib/index.js` 的 `export const name`，日志前缀 | `dsh-aggregation-free-jy`（2026-12-17 对齐包名） |
+| patch 行 id | `cordis.patch.yml` 的 `id`，跨 patch 引用锚点 | `codearts-auth`（锚点保留，改名会让已安装用户的 patch 对不上） |
+| 数据目录 | `$DSH_HOME/dsh-aggregation-free-jy/`（旧 `jet-hub/` 首次启动自动复制迁移，不删旧数据） | `dsh-aggregation-free-jy` |
+| schema 前缀 | 各状态文档的 `schema` 字段 | `dsh-aggregation-free-jy/*`（读兼容旧 `dsh-providers-fjy/*` / `dsh-codearts-auth/*`） |
+| 环境变量 | 覆盖数据根目录 | `DSH_AGGREGATION_FREE_JY_STATE_DIR`（旧 `DSH_JET_HUB_STATE_DIR` 继续认） |
 
 内部持久化标识（`SCHEMA='dsh-providers-fjy/...'`、`fjy-` 设备 key 前缀）**刻意保留
 旧前缀**：改了反而会让旧数据读不到。用户不可见，无收益。

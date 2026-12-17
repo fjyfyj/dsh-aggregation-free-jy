@@ -53,7 +53,7 @@ function makeRound(tracer, modelKey, ts) {
 
     assert.ok(existsSync(file), `一轮跑完就必须落盘到 ${file}（否则 fiber 重建就丢了）`);
     const parsed = JSON.parse(readFileSync(file, 'utf-8'));
-    assert.equal(parsed.schema, 'dsh-providers-fjy/dispatch-trace/v1');
+    assert.equal(parsed.schema, 'dsh-aggregation-free-jy/dispatch-trace/v1');
     assert.equal(parsed.items.length, 3, '三轮都要写进去');
     assert.equal(parsed.items[0].model, 'combo:m2', '最新的排最前');
     /* 每轮的尝试也要完整（否则面板上只剩空壳轮） */
@@ -118,7 +118,7 @@ function makeRound(tracer, modelKey, ts) {
     assert.match(adapter, /traceFile: options\.traceFile \?\? defaultTraceFile\(ctx\)/,
         '装配层（registerAggregateLlm）才注入真实路径');
     assert.match(adapter, /export function defaultTraceFile\(ctx\)/, '需要默认路径解析');
-    assert.match(adapter, /join\(home, 'jet-hub', TRACE_FILE\)/, '路径要落在 jet-hub 目录（与操作日志/调用记录同目录）');
+    assert.match(adapter, /join\(stateDirOf\(home\), TRACE_FILE\)/, '路径要落在数据目录（与操作日志/调用记录同目录）');
 
     const uiSettings = read('lib/ui-settings.js');
     assert.match(uiSettings, /resolveJetHubHome\(ctx\)/, '路径解析必须与操作日志同源，否则两个文件会分家');
@@ -140,24 +140,24 @@ function makeRound(tracer, modelKey, ts) {
   try {
     const { AggregateAdapter, defaultTraceFile } = await import('../../lib/aggregate-adapter.js');
     const stubCtx = { logger: { info() {}, warn() {}, error() {} }, get: () => undefined };
-    assert.equal(defaultTraceFile(stubCtx), join(liveDir, 'jet-hub', TRACE_FILE),
-        '默认路径要落在 jet-hub 目录（与 op-log / call-log 同目录）');
+    assert.equal(defaultTraceFile(stubCtx), join(liveDir, 'dsh-aggregation-free-jy', TRACE_FILE),
+        '默认路径要落在数据目录（与 op-log / call-log 同目录）');
 
     /* ⚠️ 生产装配（`registerAggregateLlm`）会显式传 `traceFile`；这里直接构造
        必须**自己传**，因为构造器默认纯内存（见 `defaultTraceFile` 的注释）。 */
-    const first = new AggregateAdapter(stubCtx, { traceFile: join(liveDir, 'jet-hub', TRACE_FILE) });
+    const first = new AggregateAdapter(stubCtx, { traceFile: join(liveDir, 'dsh-aggregation-free-jy', TRACE_FILE) });
     /* ⚠️ 类字段的初始化器看不到构造函数形参，`dispatchTracer` 必须在构造体里建 ——
        这条路径就是那次 `ReferenceError: options is not defined` 的回归点。 */
     assert.ok(first.dispatchTracer, '适配器必须持有时间线实例');
     const round = first.dispatchTracer.beginRound('combo:live');
     round.beginAttempt({ provider: 'xlh', realId: 'm' }, 0, 1).settleOk();
     round.end('completed');
-    const liveFile = join(liveDir, 'jet-hub', TRACE_FILE);
+    const liveFile = join(liveDir, 'dsh-aggregation-free-jy', TRACE_FILE);
     assert.ok(existsSync(liveFile), '真实装配路径也要落盘');
     assert.equal(JSON.parse(readFileSync(liveFile, 'utf-8')).items.length, 1);
 
     /* 模拟宿主重新 apply 插件 fiber（不重启引擎）：记录必须还在。 */
-    const rebuilt = new AggregateAdapter(stubCtx, { traceFile: join(liveDir, 'jet-hub', TRACE_FILE) });
+    const rebuilt = new AggregateAdapter(stubCtx, { traceFile: join(liveDir, 'dsh-aggregation-free-jy', TRACE_FILE) });
     assert.equal(rebuilt.dispatchTracer.rounds.length, 1, '重建适配器后记录不能丢（用户报障的根因）');
     assert.equal(rebuilt.diagnostics('combo:live').trace.length, 1, '面板要能读到读回的轮');
   }
@@ -199,7 +199,7 @@ function makeRound(tracer, modelKey, ts) {
     const real = { model: 'combo:deepseek-4-1-flash', startedAt: Date.now(), endedAt: Date.now(), outcome: 'completed', attempts: [] };
     const fakeA = { model: 'combo:x', startedAt: SYNTHETIC_ROUND_AT_MS, endedAt: SYNTHETIC_ROUND_AT_MS, outcome: 'completed', attempts: [] };
     const fakeB = { model: 'combo:whatever', startedAt: SYNTHETIC_ROUND_AT_MS, endedAt: SYNTHETIC_ROUND_AT_MS, outcome: 'exhausted', attempts: [] };
-    writeFileSync(file2, JSON.stringify({ schema: 'dsh-providers-fjy/dispatch-trace/v1', items: [real, fakeA, fakeB] }));
+    writeFileSync(file2, JSON.stringify({ schema: 'dsh-aggregation-free-jy/dispatch-trace/v1', items: [real, fakeA, fakeB] }));
     const tracer = new DispatchTracer({ path: file2, logger: { warn() {} } });
     assert.equal(tracer.rounds.length, 1, '读盘时合成轮次要被丢掉（只剩那 1 条真实的）');
     assert.equal(tracer.rounds[0].model, 'combo:deepseek-4-1-flash', '留下的必须是真实那条');

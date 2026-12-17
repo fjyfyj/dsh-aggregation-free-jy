@@ -115,7 +115,7 @@ const drain = async (it) => { const out = []; for await (const c of it) out.push
   /* ⚠️ **必须显式传 `traceFile`**：构造器默认**纯内存**（落盘路径只由装配层注入，
      否则每个闸门都会往用户 home 写假数据 —— 2026-12-08 自查发现 9/12 轮是 combo:x）。
      本节要验的正是「写盘 + 重建后读回」，所以自己给一个临时文件。 */
-  const traceFile = join(liveDir, 'jet-hub', 'dispatch-trace.json');
+  const traceFile = join(liveDir, 'dsh-aggregation-free-jy', 'dispatch-trace.json');
   /**
    * ⚠️ **不能再用 `NOW`（= 哨兵时刻 `1_700_000_000_000`）当这一节的时间**。
    *

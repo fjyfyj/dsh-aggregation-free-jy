@@ -297,6 +297,9 @@ case "$row" in *ok*) say "rank-order-wording.mjs（排序提示文案）" "✓";
 # 额度归因链：exhausted/unknown 必须分得清，且所有渠道都要能上报（用户 2026-12-17 要求）。
 cat=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/cause-attribution.mjs 2>&1 | tail -1)
 case "$cat" in *ok*) say "cause-attribution.mjs（额度归因链）" "✓";; *) say "cause-attribution.mjs（额度归因链）" "✗ $cat"; fail=1;; esac
+# 统一命名：数据目录改名 + 自动迁移 + schema 兼容 + Fiber 名对齐（用户 2026-12-17 确认）。
+niu=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/naming-unification.mjs 2>&1 | tail -1)
+case "$niu" in *ok*) say "naming-unification.mjs（统一命名/迁移）" "✓";; *) say "naming-unification.mjs（统一命名/迁移）" "✗ $niu"; fail=1;; esac
 # 已安装副本必须与仓库逐文件一致（2026-12-05 漏同步导致插件整个消失）。
 # ⚠️ 这项测的是**装上去的那份**，不是仓库副本 —— 其余用例都发现不了这类事故。
 # 排队等待可调：默认 2 分钟、0=不等、链路优先于环境变量、下推 Qoder、UI 可调。

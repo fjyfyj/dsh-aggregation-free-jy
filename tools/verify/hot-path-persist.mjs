@@ -69,9 +69,9 @@ try {
   }
   const { writeFileSync, mkdirSync } = await import('node:fs');
   const probeDir = join(dir, 'home');
-  mkdirSync(join(probeDir, 'jet-hub'), { recursive: true });
-  writeFileSync(join(probeDir, 'jet-hub', 'capability-probes.json'),
-    JSON.stringify({ schema: 'dsh-providers-fjy/capability-probes/v1', results: seeded }));
+  mkdirSync(join(probeDir, 'dsh-aggregation-free-jy'), { recursive: true });
+  writeFileSync(join(probeDir, 'dsh-aggregation-free-jy', 'capability-probes.json'),
+    JSON.stringify({ schema: 'dsh-aggregation-free-jy/capability-probes/v1', results: seeded }));
 
   const probe = createCapabilityProbe({ logger: undefined }, probeDir, {
     now: () => 999_999,
@@ -85,7 +85,7 @@ try {
   await probe.probe([{ provider: 'prov', model: 'brand-new' }], { force: true });
   probe.flush();
 
-  const onDisk = JSON.parse(readFileSync(join(probeDir, 'jet-hub', 'capability-probes.json'), 'utf8')).results;
+  const onDisk = JSON.parse(readFileSync(join(probeDir, 'dsh-aggregation-free-jy', 'capability-probes.json'), 'utf8')).results;
   const keys = Object.keys(onDisk);
   assert.ok(keys.length <= MAX_ROWS, `② 落盘条数不得超过 ${MAX_ROWS}，实际 ${keys.length}`);
   assert.ok(keys.includes('prov\u0000m0'), '② 被重测成最新的条目必须保留（此前会被当最老淘汰）');

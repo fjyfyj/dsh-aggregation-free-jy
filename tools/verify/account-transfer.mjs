@@ -52,7 +52,7 @@ try {
   const other = sourceAccount('same-id', '本机号');
   target.readAccounts().push(other);
   const crossProvider = { ...encrypted, data: undefined };
-  const plainCross = { format: 'dsh-codearts-auth/backup', version: 1, exportedAt: new Date().toISOString(),
+  const plainCross = { format: 'dsh-aggregation-free-jy/backup', version: 1, exportedAt: new Date().toISOString(),
     accounts: [{ ...one, id: 'same-id', provider: 'xlh', credentialRef: 'XLH_ACCOUNT_one' }],
     credentials: { XLH_ACCOUNT_one: JSON.stringify({ access_token: 'x', user_id: 'ux' }) }, disabledModels: {} };
   const cross = await importTransfer(target, credentials, plainCross, { accountIds: ['same-id'], confirmed: true });
@@ -66,7 +66,7 @@ try {
   // 未确认不能写入。
   await assert.rejects(importTransfer(target, credentials, encrypted, { accountIds: ['one'], password: 'secret123' }));
   // 明文、多选、存在文件默认拒绝覆盖。
-  await writeFile(join(root, 'plain.json'), JSON.stringify({ format: 'dsh-codearts-auth/backup', version: 1, exportedAt: new Date().toISOString(), accounts: [], credentials: {}, disabledModels: {} }));
+  await writeFile(join(root, 'plain.json'), JSON.stringify({ format: 'dsh-aggregation-free-jy/backup', version: 1, exportedAt: new Date().toISOString(), accounts: [], credentials: {}, disabledModels: {} }));
   await assert.rejects(exportTransfer(source, credentials, { accountIds: ['one'], path }));
   await exportTransfer(source, credentials, { accountIds: ['one'], path, overwrite: true });
   console.log('account-transfer ✓');
