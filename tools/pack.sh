@@ -25,8 +25,9 @@ mkdir -p "$OUT_DIR"
 #   tools                —— **开发用**（校验脚本 + 切换/回滚脚本），安装后不加载
 #                           （`lib/` 里零引用，已核对）
 #   *.tgz                —— 别把旧包套娃打进去
-#   docs                 —— 体积不小且与运行无关（`files` 白名单里虽有，
-#                           但它只在仓库里看；如将来需要随包发布再放开）
+#   ⚠️ docs **必须进包**（2026-12-17）：locale 的 `meta.detail` 指向
+#      `docs/DETAIL.zh.md` / `docs/DETAIL.md`，打包时排除 docs 会让插件详情页
+#      直接报「详细声明无效」（detail 文件不存在）。docs 共 84KB，可接受。
 tar -czf "$OUT" \
     --exclude='node_modules' \
     --exclude='.git' \

@@ -103,7 +103,7 @@ const strip = (src) => src
     const page = strip(html);
     assert.match(page, /window\.capSetDock = function/, '插件设置页也要能调（同一份字段）');
     assert.match(page, /dockH:Math\.round\(u\.dockH\|\|7\)/, '设置页保存时要把 dockH 一起带上');
-    assert.match(page, /dockH:7\}/, 'CAP_DEF 的默认值要与后端一致（7），否则一进界面跳一下');
+    assert.match(page, /dockH:7,\s*pillFz:9\}/, 'CAP_DEF 的默认值要与后端一致（dockH 7 / pillFz 9），否则一进界面跳一下');
     assert.match(page, /\[10,9,8,7\]\.map/, '设置页的档位要与客户端同一组（字号，不是 px 高度）');
 }
 

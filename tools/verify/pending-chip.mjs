@@ -53,18 +53,26 @@ assert.ok(Number(lineHeight[1]) <= 1.2, `line-height 必须压紧（≤1.2），
 assert.match(body, /white-space:\s*nowrap/, '不得换行');
 
 /**
- * 真胶囊（.dim-jh-cap）仍应有显式高度 22px —— 它是**对照基准**：
- * 占位那颗的高度现在由字号撑开，档位上限 10 号字 × 紧 line-height 算出来
- * 必然低于 22px（10 × 1.1 ≈ 11px + 4px 内边距 ≈ 15px）。
- * ⇒ 这里只守「基准没被偷偷改高」，不再拿数值去比（那需要真的排版引擎）。
+ * 真胶囊（.dim-jh-cap）**也不许写死 height**（2026-12-17，用户报障「这个显示
+ * 积分的胶囊也挺大，在另个手机也把输入框顶上去了」）。
+ *
+ * ⚠️ 旧断言要求它保留显式 22px 作为「对照基准」—— 那条随真胶囊也改成可调而作废：
+ *    钉死高度后缩字号它不会变矮，用户就会再看到一次「怎么调都没变化」。
+ *    现在的对照基准换成两条：① 真胶囊与占位小球都不写死 height；
+ *    ② 真胶囊的字号档（pillFz 9–11）与占位档（dockH 7–10）互不共用。
  */
 const capRule = /\n\.dim-jh-cap \{([^}]*)\}/.exec(src);
 assert.ok(capRule !== null, '必须存在 .dim-jh-cap 的基类规则');
-const capHeight = Number(/height:\s*(\d+)px/.exec(capRule[1])?.[1] ?? 0);
-assert.ok(capHeight > 0, '真胶囊应有显式高度');
-const stepMax = Number(/const STEPS = \[(\d+)/.exec(src)?.[1] ?? 0);
-assert.ok(stepMax > 0 && stepMax < capHeight,
-  `占位最大档（${stepMax} 号字撑开的高度）必须矮于真胶囊（${capHeight}px）`);
+assert.equal(/[^-]height:/.test(capRule[1]), false,
+  '真胶囊基类不许写死 height —— 钉死后缩字号也不会变矮');
+/* 子元素不许写死 px 字号：尺寸档落在 .dim-jh-cap 的 font-size 上，子元素写死 px
+   的话缩档只有外框变、字不变，宽度照样顶框。 */
+const capValRule = /\n\.dim-jh-capVal \{([^}]*)\}/.exec(src);
+assert.ok(capValRule !== null, '要有 .dim-jh-capVal 规则');
+assert.equal(/font-size:\s*[\d.]+px/.test(capValRule[1]), false, 'capVal 字号必须用 em 跟父级字号走');
+const capUnitRule = /\n\.dim-jh-capUnit \{([^}]*)\}/.exec(src);
+assert.ok(capUnitRule !== null, '要有 .dim-jh-capUnit 规则');
+assert.equal(/font-size:\s*[\d.]+px/.test(capUnitRule[1]), false, 'capUnit 字号必须用 em 跟父级字号走');
 
 // ── ② 文案 ──
 const renderAt = src.indexOf('className: "dim-jh-badgePending"');

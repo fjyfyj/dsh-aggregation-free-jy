@@ -38,16 +38,16 @@
 
 ### 最新版本
 
-**[`dsh-aggregation-free-jy-2.5.8.tgz`](https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest)**
+**[`dsh-aggregation-free-jy-2.5.9.tgz`](https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest)**
 · 所有历史版本见 [Releases](https://github.com/fjyfyj/dsh-aggregation-free-jy/releases)
 （71 个版本，每个都挂 `.tgz`，可挑任意版本回退）。
 
 ```bash
 # 方式一：直接从 GitHub 装最新（推荐）
-dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.8.tgz
+dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.9.tgz
 
 # 方式二：下载 .tgz 后本地安装
-dsh plugin --profile web add ./dsh-aggregation-free-jy-2.5.8.tgz
+dsh plugin --profile web add ./dsh-aggregation-free-jy-2.5.9.tgz
 
 # 方式三：直接装仓库目录（改完重启生效）
 dsh plugin --profile web add github:fjyfyj/dsh-aggregation-free-jy

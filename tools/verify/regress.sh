@@ -409,6 +409,9 @@ case "$rds" in *✓*) say "raccoon-device-and-stagger.mjs（设备号/错开请�
 # 占位小球可调（2026-12-13 用户要求：点那颗球就能改大小，别再顶输入框）。
 pcs=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/pending-chip-size.mjs 2>&1 | tail -1)
 case "$pcs" in *✓*) say "pending-chip-size.mjs（占位小球可调）" "✓";; *) say "pending-chip-size.mjs（占位小球可调）" "✗ $pcs"; fail=1;; esac
+# 真胶囊（显示积分/余额那颗）可调（2026-12-17 用户要求：它也顶输入框，改成可调大小）。
+cps=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/cap-pill-size.mjs 2>&1 | tail -1)
+case "$cps" in *✓*) say "cap-pill-size.mjs（积分胶囊可调）" "✓";; *) say "cap-pill-size.mjs（积分胶囊可调）" "✗ $cps"; fail=1;; esac
 echo
 [ "$fail" = "0" ] && echo "全部通过。" || echo "有失败项，先别提交，检查上面 ✗。"
 exit "$fail"

@@ -8408,7 +8408,7 @@ window.accountRefresh = function(chId, acc, done){
 /* ================= 胶囊面板尺寸（适配不同机型） ================= */
 /* ⚠️ 与后端 `ui-settings.js` 的 `DEFAULT_UI_SETTINGS.capsule` / CAPSULE_PRESETS 对齐：
    默认 bodyH 从 132 收到 96（用户 2026-11-22：展开面板太大，吞掉半块屏）。 */
-window.CAP_DEF = {preset:'mid', scale:1, width:292, maxvw:86, bodyH:96, dockH:7};
+window.CAP_DEF = {preset:'mid', scale:1, width:292, maxvw:86, bodyH:96, dockH:7, pillFz:9};
 window.CAP_PRESETS = {
   small:{preset:'small', scale:.95, width:266, maxvw:92, bodyH:76},
   mid:  {preset:'mid',   scale:1,  width:292, maxvw:86, bodyH:96},
@@ -8489,6 +8489,30 @@ window.capSetDock = function(h){
     toast('保存小球大小失败：'+((e&&e.msg)||'接口错误'));
   });
 };
+/**
+ * 真胶囊（显示积分/余额那颗）的字号档（用户 2026-12-17 要求）。
+ *
+ * ⚠️ 与占位小球**分开**存（`capsule.pillFz`，9/10/11）：两件东西可能同时出现，
+ *    共用一档会把用户调好的那颗球连动改掉。
+ * ⚠️ 同样是当场落库、不等「保存」—— 观感只在聊天界面里看得到。
+ */
+window.capSetPill = function(h){
+  var n = Math.round(Number(h));
+  if(!(n===9 || n===10 || n===11)) return;
+  window.CAPUI.pillFz = n;
+  window.CAPUI.preset = 'custom';
+  try{ localStorage.setItem('dsh.capUI', JSON.stringify(window.CAPUI)); }catch(e){}
+  if(typeof capRender==='function') capRender();
+  window.dshCall('/settings', {method:'PATCH', body:{capsule:{
+    preset:window.CAPUI.preset, scale:window.CAPUI.scale, width:Math.round(window.CAPUI.width),
+    maxvw:window.CAPUI.maxvw, bodyH:Math.round(window.CAPUI.bodyH),
+    dockH:Math.round(window.CAPUI.dockH||7), pillFz:n
+  }}}).then(function(){
+    toast('积分胶囊已调到 '+n+' 号（回聊天界面就能看到）');
+  }).catch(function(e){
+    toast('保存胶囊大小失败：'+((e&&e.msg)||'接口错误'));
+  });
+};
 window.capPreset = function(k){
   var u = window.CAPUI, p = window.CAP_PRESETS[k];
   if(!p) return;
@@ -8503,7 +8527,8 @@ window.capSave = function(){
     preset:u.preset, scale:u.scale, width:Math.round(u.width),
     maxvw:u.maxvw, bodyH:Math.round(u.bodyH),
     /* 占位小球高度（用户 2026-12-13）：这里也存一份，与「点小球」写的是同一个字段。 */
-    dockH:Math.round(u.dockH||7)
+    dockH:Math.round(u.dockH||7),
+    pillFz:Math.round(u.pillFz||9)
   }}}).then(function(){
     toast('已保存：面板 '+Math.round(u.width*u.scale)+'×'+capTotalH(u)+'，胶囊下次打开即生效');
   }).catch(function(e){
@@ -8598,6 +8623,19 @@ function capRender(){
     +'</div>'
     +'<div class="cap-note">就是对话框旁边那颗「聚合 · 待发」。它太宽会把输入框挤到下一行，'
       +'调小一号就好；也可以直接在聊天界面点那颗球换档。</div>'
+    /* 真胶囊（显示积分/余额那颗）字号档（用户 2026-12-17 要求）。
+       ⚠️ 与占位小球分开的字段 `pillFz`：两件东西可能同时出现，共用一档会互相连动。
+       ⚠️ 档位 9/10/11 = 字号（原样是 10 号），必须与后端 CAPSULE_RANGE.pillFz 一致。 */
+    +'<div class="cap-lbl"><b>积分胶囊大小</b><span>'
+      +(u.pillFz||9)+' 号字 · 显示余额的那颗</span></div>'
+    +'<div class="cap-chips">'
+      +[9,10,11].map(function(h){
+        return '<div class="cap-chip'+((u.pillFz||9)===h?' on':'')+'"'
+          +' onclick="window.capSetPill('+h+')">'+h+' 号</div>';
+      }).join('')
+    +'</div>'
+    +'<div class="cap-note">就是输入框旁边显示「12.5K」那颗。它太宽同样会把输入框顶到下一行，'
+      +'9 号最小、10 号是原来的大小；也可以直接在聊天界面点那颗胶囊换档（长按它打开面板）。</div>'
     +'<div class="cap-pv" style="height:206px"><div class="dev" style="width:'+devW+'px;height:'+Math.max(120,pvH+40)+'px;top:10px">'
       +'<div class="pp" style="right:12px;bottom:24px;width:'+pvW+'px;height:'+pvH+'px">'
       +'<div class="l blue" style="width:58%"></div><div class="l gold" style="width:30%;margin-top:4px"></div>'
