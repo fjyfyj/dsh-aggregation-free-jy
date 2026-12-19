@@ -21,7 +21,7 @@ place, with a local OpenAI-compatible gateway. One plugin for all of them.
 ## Install
 
 ```bash
-dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.9.tgz
+dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.13.tgz
 ```
 
 A full restart of DSH is required for backend changes to take effect.

@@ -103,8 +103,11 @@ const strip = (src) => src
     const page = strip(html);
     assert.match(page, /window\.capSetDock = function/, '插件设置页也要能调（同一份字段）');
     assert.match(page, /dockH:Math\.round\(u\.dockH\|\|7\)/, '设置页保存时要把 dockH 一起带上');
-    assert.match(page, /dockH:7,\s*pillFz:9\}/, 'CAP_DEF 的默认值要与后端一致（dockH 7 / pillFz 9），否则一进界面跳一下');
+    assert.match(page, /dockH:7,\s*pillFz:7\}/, 'CAP_DEF 的默认值要与后端一致（dockH 7 / pillFz 7），否则一进界面跳一下');
     assert.match(page, /\[10,9,8,7\]\.map/, '设置页的档位要与客户端同一组（字号，不是 px 高度）');
+    /* 占位小球的回执也走浮动提示框（2026-12-18：同行回执被截断）。 */
+    assert.match(client, /renderCapToast\(notice, null\)/, '占位小球的回执要走浮动提示框');
+    assert.equal(/\.dim-jh-dockNotice/.test(client), false, '同行截断回执已废弃');
 }
 
 console.log('pending-chip-size ✓ 字号档 7–10 / 只小不大 / 点球换档当场生效 / 失败回滚 / 设置页同源');

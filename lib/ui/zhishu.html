@@ -908,16 +908,23 @@ html.sheet-open,html.sheet-open body{overflow:hidden!important;overscroll-behavi
 .rt-act.warn{background:rgba(250,204,21,.12);border-color:rgba(250,204,21,.34);color:#ffe08a}
 .rt-act:active{transform:scale(.97)}
 .rt-act.busy{opacity:.55;pointer-events:none}
-/* 真测进度条：贴在链路操作区下方，一行细条 + 一句小字，测完自动消失（不占地方） */
+/* 真测进度区：贴在链路操作区下方，一句小字（x/y）+ 逐项明细；进度条已按用户要求删除 */
 .rt-prog{margin-top:7px;display:none}
 .rt-prog.show{display:block}
-.rt-prog .bar{height:3px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}
-.rt-prog .bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4c8dff,#22d3ee);border-radius:2px;
-  transition:width .3s ease}
-.rt-prog .bar.busy>i{background:linear-gradient(90deg,#4c8dff,#22d3ee,#4c8dff);background-size:200% 100%;animation:rtFlow 1.2s linear infinite}
-@keyframes rtFlow{from{background-position:0 0}to{background-position:-200% 0}}
+/* ⚠️ 进度条已删除（用户 2026-12-18：「它还是不动的…太粗太宽了不好看，去掉吧」）。
+   根因是宽度百分比由 JS 拼在**子节点 i** 上，而每次重画都整块换掉 innerHTML，
+   进度只会跳、不会连续动；与其修一条用户嫌粗的条子，不如只留「x/y」文字进度。 */
 .rt-prog .txt{margin-top:4px;font-size:10px;color:var(--txt-3);line-height:1.5}
 .rt-prog .txt.err{color:#ffa8a8}
+/* 逐项明细（用户 2026-12-18 要求：成功的写成功，没成功的要把详情写全，不能只报个数）。
+   每行一个模型：✓/✗ + 渠道·模型，失败的在后面把完整原因写出来（允许换行，不截断）。 */
+.rt-prog-list{margin-top:5px;display:flex;flex-direction:column;gap:2px}
+.rt-prog-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px;font-size:10px;line-height:1.5;color:var(--txt-2)}
+.rt-prog-row .st{flex:none;font-weight:700;color:#86efac}
+.rt-prog-row.bad .st{color:#ffa8a8}
+.rt-prog-row .nm{font-weight:600;word-break:break-all}
+.rt-prog-row .why{flex-basis:100%;color:#ffa8a8;word-break:break-word;text-wrap:pretty}
+.rt-prog-row .ok{color:#86efac}
 /* 真测失败的原因：跟在步骤行下面一行小字，可换行，不截断原因 */
 .rt-err{display:block;font-size:9.5px;color:#ffa8a8;margin-top:3px;line-height:1.45;
   overflow:hidden;text-wrap:pretty}
@@ -1475,7 +1482,7 @@ html,body{height:100%;overflow:hidden}
      回答「这一轮到底发生了什么」：谁在冷却、还剩多久、先试了谁、等多久、换给谁。
      ⚠️ 面板里**不显示凭据与消息内容**（后端已脱敏，前端也不该展示）。 -->
 <div class="sheet claim-sheet" id="routeDiagSheet">
-  <div class="cs-head"><h4>链路诊断</h4><div class="cs-x" onclick="closeSheets()"><span class="material-icons">close</span></div></div>
+  <div class="cs-head"><h4>链路诊断</h4><div class="cs-x" onclick="window.closeRouteDiag()"><span class="material-icons">close</span></div></div>
   <div class="sh-sub" id="routeDiagSub">正在读取…</div>
   <div class="cs-body" style="padding:0 4px 20px">
     <div style="display:flex;gap:8px;margin:10px 0">
@@ -5887,10 +5894,16 @@ if(CHANNELS.length){
     return '<span class="rt-act warn'+(busy?' busy':'')+'" onclick="window.'+fn+'('+ci+')">'
       +'<span class="material-icons">'+icon+'</span>'+(busy?'测试中…':label)+'</span>';
   };
+  window.PROBE_STATE = window.PROBE_STATE || {};  /* 最近一次真测的逐项结果（重画后仍保留，直到下一次开测） */
   window.__rtProgressHtml = function(ci,r){
     var key=r.id||('r'+ci);
     var running=(window.PROBE_RUN&&(window.PROBE_RUN[key+':real']||window.PROBE_RUN[key+':cap']));
-    return '<div class="rt-prog'+(running?' show':'')+'" id="rtProg-'+key+'"></div>';
+    var saved=window.PROBE_STATE && window.PROBE_STATE[key];
+    var show=running||saved;
+    /* 重画时把最近一次的进度/明细也画出来：否则链路表一重画（测完一条就会触发），
+       进度区会闪空一帧，直到下一条进度回来才恢复。 */
+    var inner=(saved&&window.__rtProgHtml)?window.__rtProgHtml(saved.state,saved.text,saved.isError):'';
+    return '<div class="rt-prog'+(show?' show':'')+'" id="rtProg-'+key+'">'+inner+'</div>';
   };
   window.__feedRoutes=function(arr, builtin){
     if(!Array.isArray(arr)) return false;
@@ -6009,14 +6022,34 @@ if(CHANNELS.length){
       });
   };
 
+  function rtProgEsc(x){
+    return String(x==null?'':x).replace(/[<>&]/g,function(m){return {'<':'&lt;','>':'&gt;','&':'&amp;'}[m];});
+  }
+  /* 进度区的 HTML：一句状态（带 x/y 数字进度）+ 逐项明细（成功/失败原因都写全）。
+     ⚠️ **不再画进度条**（用户 2026-12-18 要求去掉：又粗又不长，看着像卡住不动）。 */
+  window.__rtProgHtml = function(state, text, isError){
+    if(!state) return '';
+    var h='<div class="txt'+(isError?' err':'')+'">'+rtProgEsc(text)+'</div>';
+    if(state.details && state.details.length){
+      h+='<div class="rt-prog-list">';
+      state.details.forEach(function(d){
+        h+='<div class="rt-prog-row'+(d.ok?'':' bad')+'"><span class="st">'+(d.ok?'✓':'✗')+'</span>'
+          +'<span class="nm">'+rtProgEsc(d.name)+'</span>'
+          +(d.ok?'<span class="ok">'+rtProgEsc(d.status||'成功')+'</span>'
+               :'<span class="why">'+(d.status?rtProgEsc(d.status)+'：':'')+rtProgEsc(d.why||'')+'</span>')
+          +'</div>';
+      });
+      h+='</div>';
+    }
+    return h;
+  };
   window.__rtProgPaint = function(key, state, text, isError){
     var box=document.getElementById('rtProg-'+key); if(!box) return;
-    if(!state){ box.className='rt-prog'; box.innerHTML=''; return; }
-    var pct=state.total?Math.round(100*state.done/state.total):0;
+    if(!state){ delete window.PROBE_STATE[key]; box.className='rt-prog'; box.innerHTML=''; return; }
+    window.PROBE_STATE[key]={state:state,text:text,isError:isError};
     box.className='rt-prog show';
-    box.innerHTML='<div class="bar'+(state.done<state.total?' busy':'')+'"><i style="width:'+pct+'%"></i></div>'
-      +'<div class="txt'+(isError?' err':'')+'"></div>';
-    box.querySelector('.txt').textContent=text;
+    box.innerHTML=window.__rtProgHtml(state,text,isError);
+    var t=box.querySelector('.txt'); if(t) t.textContent=text;
   };
 
   /* 把一条失败结果翻成人话：先给结论，再给上游原因。 */
@@ -6059,14 +6092,15 @@ if(CHANNELS.length){
     var seen0={}, allItems=allSteps.filter(function(it){ var k=it.provider+'/'+it.model; if(seen0[k]) return false; seen0[k]=true; return true; });
     var cut=allItems.length>PROBE_MAX;
     var items=allItems.slice(0,PROBE_MAX).map(function(it){ return {provider:it.provider, model:it.model}; });
-    var done=0, failed=[];
+    var done=0, failed=[], details=[];
     var title=kind==='cap'?'真测能力':'真测连通';
     var note=kind==='cap'?'红图 + 思考':'真实请求';
     window.PROBE_RUN[slot]={done:0,total:items.length,label:title};
-    /* 开测前清掉上一次的失败原因，避免新旧原因混在一起。 */
+    /* 开测前清掉上一次的失败原因与逐项明细，避免新旧混在一起。 */
     (r.steps||[]).forEach(function(st){ delete window.PROBE_FAIL[st.ch+'/'+st.m+':'+kind]; });
+    delete window.PROBE_STATE[key];
     if(window.__rerenderRoutes) window.__rerenderRoutes();   /* 让按钮立刻变「测试中…」 */
-    window.__rtProgPaint(key,{done:0,total:items.length},title+'：准备中（'+items.length+' 个模型，'+note+'）…');
+    window.__rtProgPaint(key,{done:0,total:items.length,details:details},title+'：准备中（'+items.length+' 个模型，'+note+'）…');
 
     window.__probeStream(kind==='cap'?'/models/probe-capabilities':'/models/probe-real',
         {items:items, force:true}, kind==='cap'?300000:180000,
@@ -6093,14 +6127,21 @@ if(CHANNELS.length){
               efforts:x.reasoning&&x.reasoning.status===true?['high']:[],
             });
           }
-          if(!window.__probeGood(kind,x)){
-            window.PROBE_FAIL[k+':'+kind]=window.__probeWhy(kind,x);
+          var good=window.__probeGood(kind,x);
+          var why=good?'':window.__probeWhy(kind,x);
+          var cc=(typeof chOf==='function'?chOf(x.provider):null);
+          var chName=(cc&&cc.name)||x.provider;
+          var mdlName=(cc&&cc.modelNames&&cc.modelNames[x.model])||x.model;
+          details.push({name:chName+' · '+mdlName, ok:good, why:why,
+            status: kind==='real' ? (good?'连通成功':'连通失败') : (good?'能力通过':'能力未通过')});
+          if(!good){
+            window.PROBE_FAIL[k+':'+kind]=why;
             failed.push(k);
           }else{
             delete window.PROBE_FAIL[k+':'+kind];
           }
           if(window.__rerenderRoutes) window.__rerenderRoutes();
-          window.__rtProgPaint(key,{done:done,total:total},
+          window.__rtProgPaint(key,{done:done,total:total,details:details},
             title+'：'+done+'/'+total+'（刚测完 '+(x.model||k).slice(0,28)+'）');
         })
       .then(function(){
@@ -6108,22 +6149,22 @@ if(CHANNELS.length){
         if(window.__rerenderRoutes) window.__rerenderRoutes();
         if(failed.length){
           var first=window.PROBE_FAIL[failed[0]+':'+kind]||'';
-          window.__rtProgPaint(key,{done:done,total:done},title+'完成：'+(done-failed.length)+'/'+done+' 通过；'+failed.length+' 个有问题 —— '+first, true);
+          window.__rtProgPaint(key,{done:done,total:done,details:details},title+'完成：'+(done-failed.length)+'/'+done+' 通过；'+failed.length+' 个有问题 —— '+first, true);
           toast(title+'完成：'+(done-failed.length)+'/'+done+' 通过，原因已标在对应步骤下');
         }else{
-          window.__rtProgPaint(key,null);
+          window.__rtProgPaint(key,{done:done,total:done,details:details},title+'完成：'+done+'/'+done+' 通过');
           toast(title+'完成：'+done+'/'+done+' 通过');
         }
         /* 被截断时必须说出来，否则用户以为后面那些也测过了。 */
         if(cut){
-          window.__rtProgPaint(key,{done:done,total:done},
+          window.__rtProgPaint(key,{done:done,total:done,details:details},
             title+'：本次只测了前 '+PROBE_MAX+' 个（共 '+allItems.length+' 个）—— 一次最多测 '+PROBE_MAX+' 个', true);
         }
       })
       .catch(function(e){
         delete window.PROBE_RUN[slot];
         if(window.__rerenderRoutes) window.__rerenderRoutes();
-        window.__rtProgPaint(key,{done:done,total:items.length},title+'失败：'+((e&&(e.msg||e.code))||'接口没响应'), true);
+        window.__rtProgPaint(key,{done:done,total:items.length,details:details},title+'失败：'+((e&&(e.msg||e.code))||'接口没响应'), true);
       });
   };
   window.probeRealNow=function(ci){ window.__runProbe(ci,'real'); };
@@ -6440,6 +6481,8 @@ if(CHANNELS.length){
     window.RD.ci = ci;
     window.RD.tab = 'cool';
     window.RD.data = null;
+    /* 关闭诊断时回到路由链路抽屉（用户 2026-12-18 报障：打叉会退回总览页）。 */
+    window.__diagBack = { ci: ci };
     openSheet('routeDiagSheet');
     window.rdRender();
     window.rdReload();
@@ -6456,6 +6499,22 @@ if(CHANNELS.length){
       if(window.__shouldWork && !window.__shouldWork()) return;
       window.rdReload(true);
     }, 5000);
+  };
+
+  window.closeRouteDiag = function(){
+    var sheet = document.getElementById('routeDiagSheet');
+    if(sheet) sheet.classList.remove('show');
+    if(window.RD && window.RD.timer){ clearInterval(window.RD.timer); window.RD.timer = null; }
+    var back = window.__diagBack;
+    window.__diagBack = null;
+    if(back && document.getElementById('routeSheet')){
+      document.getElementById('mask').classList.add('show');
+      document.getElementById('routeSheet').classList.add('show');
+      window.__sheetLock(true);
+      if(window.__rerenderRoutes) window.__rerenderRoutes();
+    } else {
+      closeSheets();
+    }
   };
 
   window.rdTab = function(tab){
@@ -7280,6 +7339,10 @@ if(CHANNELS.length){
    * 正好是路由抽屉内容变高、盖得最严的时候。
    */
   window.pickModel=function(ci,si){
+    /* 用户 2026-12-18 报障：在链路里点某一步进选择器，不选模型直接打叉会退回总览页。
+       原因：pickModel 第一步 closeSheets() 把底下的路由链路抽屉也关了，关闭选择器时
+       below 为空 ⇒ 无路可回。这里记下来源，关闭时回到 routeSheet。 */
+    window.__sheetBack = { id: 'routeSheet' };
     closeSheets();
     var __r0=ROUTES[ci];
     if(!__r0 || !__r0.steps || !__r0.steps[si]){ toast('这一步不见了，刷新一下再试'); return; }
@@ -8408,7 +8471,7 @@ window.accountRefresh = function(chId, acc, done){
 /* ================= 胶囊面板尺寸（适配不同机型） ================= */
 /* ⚠️ 与后端 `ui-settings.js` 的 `DEFAULT_UI_SETTINGS.capsule` / CAPSULE_PRESETS 对齐：
    默认 bodyH 从 132 收到 96（用户 2026-11-22：展开面板太大，吞掉半块屏）。 */
-window.CAP_DEF = {preset:'mid', scale:1, width:292, maxvw:86, bodyH:96, dockH:7, pillFz:9};
+window.CAP_DEF = {preset:'mid', scale:1, width:292, maxvw:86, bodyH:96, dockH:7, pillFz:7};
 window.CAP_PRESETS = {
   small:{preset:'small', scale:.95, width:266, maxvw:92, bodyH:76},
   mid:  {preset:'mid',   scale:1,  width:292, maxvw:86, bodyH:96},
@@ -8492,13 +8555,13 @@ window.capSetDock = function(h){
 /**
  * 真胶囊（显示积分/余额那颗）的字号档（用户 2026-12-17 要求）。
  *
- * ⚠️ 与占位小球**分开**存（`capsule.pillFz`，9/10/11）：两件东西可能同时出现，
+ * ⚠️ 与占位小球**分开**存（`capsule.pillFz`，7–11）：两件东西可能同时出现，
  *    共用一档会把用户调好的那颗球连动改掉。
  * ⚠️ 同样是当场落库、不等「保存」—— 观感只在聊天界面里看得到。
  */
 window.capSetPill = function(h){
   var n = Math.round(Number(h));
-  if(!(n===9 || n===10 || n===11)) return;
+  if(!(n===7 || n===8 || n===9 || n===10 || n===11)) return;
   window.CAPUI.pillFz = n;
   window.CAPUI.preset = 'custom';
   try{ localStorage.setItem('dsh.capUI', JSON.stringify(window.CAPUI)); }catch(e){}
@@ -8528,7 +8591,7 @@ window.capSave = function(){
     maxvw:u.maxvw, bodyH:Math.round(u.bodyH),
     /* 占位小球高度（用户 2026-12-13）：这里也存一份，与「点小球」写的是同一个字段。 */
     dockH:Math.round(u.dockH||7),
-    pillFz:Math.round(u.pillFz||9)
+    pillFz:Math.round(u.pillFz||7)
   }}}).then(function(){
     toast('已保存：面板 '+Math.round(u.width*u.scale)+'×'+capTotalH(u)+'，胶囊下次打开即生效');
   }).catch(function(e){
@@ -8625,17 +8688,17 @@ function capRender(){
       +'调小一号就好；也可以直接在聊天界面点那颗球换档。</div>'
     /* 真胶囊（显示积分/余额那颗）字号档（用户 2026-12-17 要求）。
        ⚠️ 与占位小球分开的字段 `pillFz`：两件东西可能同时出现，共用一档会互相连动。
-       ⚠️ 档位 9/10/11 = 字号（原样是 10 号），必须与后端 CAPSULE_RANGE.pillFz 一致。 */
+       ⚠️ 档位 7–11 = 字号（10 号是原来的大小），必须与后端 CAPSULE_RANGE.pillFz 一致。 */
     +'<div class="cap-lbl"><b>积分胶囊大小</b><span>'
-      +(u.pillFz||9)+' 号字 · 显示余额的那颗</span></div>'
+      +(u.pillFz||7)+' 号字 · 显示余额的那颗</span></div>'
     +'<div class="cap-chips">'
-      +[9,10,11].map(function(h){
-        return '<div class="cap-chip'+((u.pillFz||9)===h?' on':'')+'"'
+      +[7,8,9,10,11].map(function(h){
+        return '<div class="cap-chip'+((u.pillFz||7)===h?' on':'')+'"'
           +' onclick="window.capSetPill('+h+')">'+h+' 号</div>';
       }).join('')
     +'</div>'
     +'<div class="cap-note">就是输入框旁边显示「12.5K」那颗。它太宽同样会把输入框顶到下一行，'
-      +'9 号最小、10 号是原来的大小；也可以直接在聊天界面长按那颗胶囊换档（点一下是打开面板）。</div>'
+      +'7 号最小（最不容易顶输入框）、10 号是原来的大小；也可以直接在聊天界面长按那颗胶囊换档（点一下是打开面板）。</div>'
     +'<div class="cap-pv" style="height:206px"><div class="dev" style="width:'+devW+'px;height:'+Math.max(120,pvH+40)+'px;top:10px">'
       +'<div class="pp" style="right:12px;bottom:24px;width:'+pvW+'px;height:'+pvH+'px">'
       +'<div class="l blue" style="width:58%"></div><div class="l gold" style="width:30%;margin-top:4px"></div>'
@@ -9679,10 +9742,13 @@ window.closeModelPicker=function(back){
   if(ms) ms.classList.remove('show');
   /* 选择器开着期间被推迟的链路重画，在这里补上（见 route render 的 pendingRender）。 */
   if(window.__flushPendingRender) window.__flushPendingRender();
-  if(back===true && document.getElementById('routeSheet')){
+  var backId = (back===true) ? 'routeSheet' : (window.__sheetBack && window.__sheetBack.id);
+  window.__sheetBack = null;
+  if(backId && document.getElementById(backId)){
     document.getElementById('mask').classList.add('show');
-    document.getElementById('routeSheet').classList.add('show');
+    document.getElementById(backId).classList.add('show');
     window.__sheetLock(true);
+    if(backId==='routeSheet' && window.__rerenderRoutes) window.__rerenderRoutes();
     return;
   }
   var below=[].slice.call(document.querySelectorAll('.sheet.show')).filter(function(x){return x.id!=='modelSheet';});
@@ -9734,8 +9800,13 @@ window.maskTap=function(){
   if(window.__pdOnMask === false) return;
   var ms=document.getElementById('modelSheet');
   if(ms && ms.classList.contains('show')){
-    var below=[].slice.call(document.querySelectorAll('.sheet.show')).filter(function(x){return x.id!=='modelSheet';});
-    if(below.length){ window.closeModelPicker(); return; }
+    window.closeModelPicker();
+    return;
+  }
+  var diag=document.getElementById('routeDiagSheet');
+  if(diag && diag.classList.contains('show') && window.__diagBack){
+    window.closeRouteDiag();
+    return;
   }
   closeSheets();
 };

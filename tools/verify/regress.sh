@@ -412,6 +412,18 @@ case "$pcs" in *✓*) say "pending-chip-size.mjs（占位小球可调）" "✓";
 # 真胶囊（显示积分/余额那颗）可调（2026-12-17 用户要求：它也顶输入框，改成可调大小）。
 cps=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/cap-pill-size.mjs 2>&1 | tail -1)
 case "$cps" in *✓*) say "cap-pill-size.mjs（积分胶囊可调）" "✓";; *) say "cap-pill-size.mjs（积分胶囊可调）" "✗ $cps"; fail=1;; esac
+# 抽屉返回层级：选择器/诊断关闭回到路由链路（2026-12-18 用户报障）。
+drb=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/drawer-back.mjs 2>&1 | tail -1)
+case "$drb" in *✓*) say "drawer-back.mjs（抽屉返回层级）" "✓";; *) say "drawer-back.mjs（抽屉返回层级）" "✗ $drb"; fail=1;; esac
+# 展开面板内按钮配色（2026-12-18 用户报障：签到按钮是纯白，跟深色卡片不搭）。
+cbt=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/capsule-button-theme.mjs 2>&1 | tail -1)
+case "$cbt" in *✓*) say "capsule-button-theme.mjs（面板按钮配色）" "✓";; *) say "capsule-button-theme.mjs（面板按钮配色）" "✗ $cbt"; fail=1;; esac
+# 字节（TRAE）对话身份：必须发 15 位设备号 + 64 位机器指纹（2026-12-18 用户报障）。
+tci=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/trae-chat-identity.mjs 2>&1 | tail -1)
+case "$tci" in *✓*) say "trae-chat-identity.mjs（TRAE 对话身份）" "✓";; *) say "trae-chat-identity.mjs（TRAE 对话身份）" "✗ $tci"; fail=1;; esac
+# TRAE 4011 同账号退避重试 + 冷却收紧（2026-12-19 用户报障「时通时不通」）。
+trr=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 90 node dsh-providers-jy/tools/verify/trae-4011-retry.mjs 2>&1 | tail -1)
+case "$trr" in *✓*) say "trae-4011-retry.mjs（4011 退避重试）" "✓";; *) say "trae-4011-retry.mjs（4011 退避重试）" "✗ $trr"; fail=1;; esac
 echo
 [ "$fail" = "0" ] && echo "全部通过。" || echo "有失败项，先别提交，检查上面 ✗。"
 exit "$fail"

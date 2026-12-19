@@ -18,7 +18,7 @@ OpenAI 兼容网关。一个插件管住全部渠道，不必在十几个 App �
 ## 安装
 
 ```bash
-dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.9.tgz
+dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.13.tgz
 ```
 
 装完要**完全重启 DSH**（不是刷新网页）后端改动才生效。

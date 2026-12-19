@@ -31,21 +31,25 @@ const strip = (src) => src
 
 // ── ① 后端字段与范围 ────────────────────────────────────────────────────
 {
-    assert.equal(DEFAULT_UI_SETTINGS.capsule.pillFz, 9,
-        '默认 9 号（比原 CSS 的 10 号小一档）—— 顶框是明确故障，默认偏向不顶');
-    assert.equal(normalizeCapsule({}).pillFz, 9);
-    assert.equal(normalizeCapsule({ pillFz: 9 }).pillFz, 9, '最小档要能用');
-    assert.equal(normalizeCapsule({ pillFz: 10 }).pillFz, 10, '原样档要能用');
-    assert.equal(normalizeCapsule({ pillFz: 11 }).pillFz, 11, '最大档要能用');
-    assert.equal(normalizeCapsule({ pillFz: 3 }).pillFz, 9, '低于下限夹回 9');
+    /* ⚠️ 2026-12-18 用户反馈「最小的好像跟原来那个一样，应该能往小的弄」
+       ⇒ 档位从 9–11 下探到 7–11，默认落最小档 7。 */
+    assert.equal(DEFAULT_UI_SETTINGS.capsule.pillFz, 7,
+        '默认 7 号（最小档）—— 顶框是明确故障，默认偏向不顶');
+    assert.equal(normalizeCapsule({}).pillFz, 7);
+    for (const fz of [7, 8, 9, 10, 11]) {
+        assert.equal(normalizeCapsule({ pillFz: fz }).pillFz, fz, `${fz} 号档要能用`);
+    }
+    assert.equal(normalizeCapsule({ pillFz: 3 }).pillFz, 7, '低于下限夹回 7');
     assert.equal(normalizeCapsule({ pillFz: 99 }).pillFz, 11, '高于上限夹回 11');
-    assert.equal(normalizeCapsule({ pillFz: 'abc' }).pillFz, 9, '非法值回落默认');
+    assert.equal(normalizeCapsule({ pillFz: 'abc' }).pillFz, 7, '非法值回落默认');
     assert.equal(normalizeCapsule({ pillFz: 10.6 }).pillFz, 11, '取整（客户端拼进 font-size）');
+    /* 比原来的 10 号还小两档必须存在（用户明确要求再小两号）。 */
+    assert.ok(normalizeCapsule({ pillFz: 7 }).pillFz === 7, '7 号档必须真的能存下来（不小于下限）');
     /* 与占位小球分开存：改 pillFz 不能动 dockH，反之亦然。 */
     const a = normalizeCapsule({ dockH: 10, pillFz: 11 });
     assert.equal(a.dockH, 10);
     assert.equal(a.pillFz, 11);
-    assert.equal(normalizeCapsule({ dockH: 8 }).pillFz, 9, '没给 pillFz 时回落默认，不跟着 dockH 走');
+    assert.equal(normalizeCapsule({ dockH: 8 }).pillFz, 7, '没给 pillFz 时回落默认，不跟着 dockH 走');
     assert.equal(normalizeCapsule({ pillFz: 11 }).dockH, 7, '改 pillFz 不影响 dockH 的默认');
 }
 
@@ -68,8 +72,8 @@ const strip = (src) => src
 
 // ── ③ 聊天界面：点一下换档，先本地生效再落库，失败回滚 ──────────────────
 {
-    const helper = /function capFzOf\(capsule\)[\s\S]{0,400}?Math\.min\(11, Math\.max\(9, n\)\)/.exec(client);
-    assert.ok(helper !== null, '客户端也要夹到 9–11（后端会夹，前端不能先渲染出界值）');
+    const helper = /function capFzOf\(capsule\)[\s\S]{0,400}?Math\.min\(11, Math\.max\(7, n\)\)/.exec(client);
+    assert.ok(helper !== null, '客户端也要夹到 7–11（后端会夹，前端不能先渲染出界值）');
     assert.match(client, /function capNextFzOf\(current\)/, '要有「下一档」轮换函数');
     assert.match(client, /style: \{ fontSize: `\$\{capFzNow\}px` \}/,
         '档位必须以内联 font-size 落到真胶囊上（pillFz 生效的唯一途径）');
@@ -98,16 +102,24 @@ const strip = (src) => src
     assert.match(comp, /fired/, '长按触发后随后的 click 不能再展开面板（否则一次长按 = 换档 + 又开面板）');
     assert.match(comp, /onContextMenu:/, '桌面右键也要能换档');
     assert.match(comp, /长按换尺寸/, '提示文案要说明「长按换尺寸」');
+    /* 根因（2026-12-18 用户报障）：UsageBadgeActive 没解构 writeCapsule，长按永远走
+       「尺寸要在插件里调」分支 —— 长按必须能直接调，不能限制只能在插件里调。 */
+    assert.match(comp, /const \{[^}]*writeCapsule[^}]*\} = props/, 'UsageBadgeActive 必须从 props 解构 writeCapsule，否则长按只提示去插件里调');
+    assert.match(comp, /writeCapsule\(\{ pillFz: next \}\)/, '长按必须真的写 pillFz');
+    /* 回执改成浮动提示框：同行回执会被截断（用户 2026-12-18）。 */
+    assert.match(client, /className: "dim-jh-capToast"/, '换档回执要用浮动提示框，不能塞在胶囊同行');
+    assert.match(client, /function renderCapToast\(/, '要有 renderCapToast 浮动提示组件');
+    assert.equal(/\.dim-jh-dockNotice/.test(client), false, '同行截断回执 .dim-jh-dockNotice 已废弃，不应残留');
 }
 
 // ── ④ 设置页：同一份字段 ────────────────────────────────────────────────
 {
     const page = strip(html);
-    assert.match(page, /pillFz:9\}/, 'CAP_DEF 的默认值要与后端一致（9）');
+    assert.match(page, /pillFz:7\}/, 'CAP_DEF 的默认值要与后端一致（7）');
     assert.match(page, /window\.capSetPill = function/, '设置页也要能调真胶囊字号');
-    assert.match(page, /\[9,10,11\]\.map/, '设置页的档位要与客户端同一组');
-    assert.match(page, /pillFz:Math\.round\(u\.pillFz\|\|9\)/, '保存时要把 pillFz 一起带上');
+    assert.match(page, /\[7,8,9,10,11\]\.map/, '设置页的档位要与客户端同一组');
+    assert.match(page, /pillFz:Math\.round\(u\.pillFz\|\|7\)/, '保存时要把 pillFz 一起带上');
     assert.match(page, /capSetPill\('\+h\+'\)/, '档位按钮要能点');
 }
 
-console.log('cap-pill-size ✓ pillFz 9–11 / 不写死高度 / 点击开面板、长按换档 / 失败回滚 / 与 dockH 分开');
+console.log('cap-pill-size ✓ pillFz 7–11 / 不写死高度 / 点击开面板、长按换档 / 失败回滚 / 与 dockH 分开');

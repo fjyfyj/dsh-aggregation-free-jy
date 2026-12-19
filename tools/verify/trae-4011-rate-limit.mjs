@@ -45,9 +45,14 @@ const msgBody = bodyOf('function traeStreamErrorMessage(code, message, model) {'
 assert.ok(msgBody.includes('code === 4011'), 'traeStreamErrorMessage 必须单独处理 4011（不得回落到裸原文）');
 const branch = msgBody.slice(msgBody.indexOf('code === 4011'));
 const branchTail = branch.slice(0, branch.indexOf('if (code !== 4001)') >= 0 ? branch.indexOf('if (code !== 4001)') : branch.length);
-assert.ok(branchTail.includes('换账号') && branchTail.includes('换模型'), '4011 文案必须说明换账号/换模型无效（实测结论）');
-assert.ok(branchTail.includes('渠道'), '4011 文案必须给出「换渠道」这条唯一出路');
-assert.ok(!/额度已用尽|积分不足/.test(branchTail), '4011 不得被说成额度问题（上游原文是 rate limit，额度另有 4008/1005）');
+/* ⚠️ 2026-12-18 更正：4011 的主因是「对话身份不是派生格式」。
+   对照 OFM 3.1.3 实测：同一批账号在 OFM 正常、在本插件恒 4011，
+   差别就在 `X-Device-Id` / `X-Machine-Id` 的派生。故文案改成
+   「已按官方格式派生；仍出现才算限流」，不再断言「换账号无效」。 */
+assert.ok(branchTail.includes('派生') && branchTail.includes('身份'), '4011 文案必须说明身份派生这一主因');
+assert.ok(branchTail.includes('限流'), '仍要保留「确实被限流」这条可能');
+assert.ok(branchTail.includes('渠道') || branchTail.includes('账号'), '4011 文案必须给出路（换账号/换渠道）');
+assert.ok(!/额度已用尽|积分不足/.test(branchTail), '4011 不得被说成额度问题（额度另有 4008/1005）');
 
 // ── ② 归类：4011 必须落 RATE_LIMIT，不得落到 SERVER 兜底 ──
 const codeBody = bodyOf('function streamErrorCode(code) {');
@@ -86,7 +91,7 @@ try {
 
 assert.ok(caught, '流内 4011 必须抛出错误，不得静默当成正常结束');
 assert.match(String(caught.message), /code=4011/, '错误文案必须保留上游业务码（用户要能搜到同一个码）');
-assert.match(String(caught.message), /别的渠道|其它渠道|别的\s*provider/, '错误文案必须给出「换到别的渠道」这条唯一出路（实测换号/换模型/换通道都无效）');
+assert.match(String(caught.message), /渠道|账号/, '错误文案必须给出「换渠道/换账号」这条出路');
 assert.equal(caught.code, 'RATE_LIMIT', "4011 对外的 error code 必须是 RATE_LIMIT，不能是误导性的 QUOTA_EXCEEDED");
 
-console.log('trae-4011-rate-limit ✓ 4011 有专门文案（换渠道出路）、归类 RATE_LIMIT、且运行时真的这样抛出');
+console.log('trae-4011-rate-limit ✓ 4011 有专门文案（身份派生 + 限流两种可能）、归类 RATE_LIMIT、且运行时真的这样抛出');

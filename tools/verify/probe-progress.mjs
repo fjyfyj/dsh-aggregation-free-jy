@@ -155,6 +155,12 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 160));
   assert.match(last.text, /1\/2 通过/);
   assert.match(last.text, /upstream 500/);
   assert.ok(toasts.some((t) => /原因已标在对应步骤下/.test(t)));
+  /* 2026-12-18 用户要求：成功的写成功、失败的要把详情写全（不能只报个数）。 */
+  assert.ok(Array.isArray(last.state.details) && last.state.details.length === 2,
+    '进度状态里要有逐项明细（每个模型一行）');
+  assert.equal(last.state.details[0].ok, true, '成功的模型要标成功');
+  assert.equal(last.state.details[1].ok, false, '失败的模型要标失败');
+  assert.match(last.state.details[1].why, /upstream 500/, '失败的模型要带完整原因');
   assert.ok(rerenders.length >= 3, '进度应触发重画');
   await backend.close();
 }

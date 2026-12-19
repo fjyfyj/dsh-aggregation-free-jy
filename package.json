@@ -73,7 +73,7 @@
     },
     "type": "module",
     "types": "lib/types/index.d.ts",
-    "version": "2.5.9",
+    "version": "2.5.13",
     "author": {
         "name": "fjyfyj"
     },
