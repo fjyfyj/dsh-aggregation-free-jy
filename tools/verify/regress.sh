@@ -67,6 +67,9 @@ case "$capout" in *"✅"*) say "capsule-slot.mjs（输入框胶囊在）" "✓";
 # 自动签到开关的回执：点了必须有提示（用户 2026-12-04）。
 canout=$(cd /tmp && timeout 60 node "$JY/tools/verify/capsule-auto-notice.mjs" 2>&1 | tail -1)
 case "$canout" in *"✓"*) say "capsule-auto-notice.mjs（开关点了有提示）" "✓";; *) say "capsule-auto-notice.mjs（开关点了有提示）" "✗ $canout"; fail=1;; esac
+# 胶囊「刷新」必须同时刷折叠态数字（用户 2026-12-19 报障：面板刷新了、胶囊没变）。
+crfs=$(cd /tmp && timeout 60 node "$JY/tools/verify/capsule-refresh-sync.mjs" 2>&1 | tail -1)
+case "$crfs" in *"✓"*) say "capsule-refresh-sync.mjs（刷新同步胶囊数字）" "✓";; *) say "capsule-refresh-sync.mjs（刷新同步胶囊数字）" "✗ $crfs"; fail=1;; esac
 # 死 CSS：STYLES 里不许再有「选择器中的类名在 JS 区零引用」的规则（1.7.71 已清零）。
 cssout=$(timeout 60 node "$JY/tools/verify/dead-css-rules.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | tail -1)
 case "$cssout" in
@@ -302,7 +305,7 @@ niu=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STAT
 case "$niu" in *ok*) say "naming-unification.mjs（统一命名/迁移）" "✓";; *) say "naming-unification.mjs（统一命名/迁移）" "✗ $niu"; fail=1;; esac
 # 已安装副本必须与仓库逐文件一致（2026-12-05 漏同步导致插件整个消失）。
 # ⚠️ 这项测的是**装上去的那份**，不是仓库副本 —— 其余用例都发现不了这类事故。
-# 排队等待可调：默认 2 分钟、0=不等、链路优先于环境变量、下推 Qoder、UI 可调。
+# 排队等待可调：默认 20 秒、0=不等、链路优先于环境变量、下推 Qoder、UI 可调。
 qwopt=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/queue-wait-option.mjs 2>&1 | tail -1)
 case "$qwopt" in *✓*) say "queue-wait-option.mjs（排队等待可调）" "✓";; *) say "queue-wait-option.mjs（排队等待可调）" "✗ $qwopt"; fail=1;; esac
 psync=$(timeout 60 node "$JY/tools/verify/profile-sync.mjs" 2>&1 | tail -1)

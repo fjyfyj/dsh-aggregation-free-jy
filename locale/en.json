@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "JY First!",
-    "description": "Sign in and manage accounts across multiple providers, with multi-account pools, silent credential refresh, per-model list toggles, credit balances and daily check-in.",
+    "description": "Aggregate 31 AI coding providers in one plugin: multi-account pools with automatic scheduling, aggregation chains with automatic failover, one-tap credit check-in with full ledger, and a local OpenAI-compatible gateway at 127.0.0.1:8326.",
     "detail": "docs/DETAIL.md"
   }
 }

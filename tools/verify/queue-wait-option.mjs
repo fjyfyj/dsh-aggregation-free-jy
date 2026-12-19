@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-// 「上游排队最长等待」可调 + 默认 2 分钟（用户 2026-12-05 要求）。
+// 「上游排队最长等待」可调 + 默认 20 秒（用户 2026-12-05 要求，2026-12-19 收紧）。
 //
 // ## 需求原文
 //
 // > 「在那个路由，然后高级模式那里添加一个高级功能，就是调整那个排队等待时间。
 // >   30 分钟太久了。我要可以自己调，然后默认是 2 分钟。」
+//
+// 2026-12-19 用户再要求：「把那个排队默认等待时间改成 20 秒」。
 //
 // ## 为什么要专门做这个开关
 //
@@ -15,9 +17,9 @@ import { readFileSync } from 'node:fs';
 //
 // ## 契约
 //
-// ① 链路字段 `queueWaitTimeoutMs` 默认 **2 分钟**，`0` = 不等（立刻超时），上限 30 分钟；
+// ① 链路字段 `queueWaitTimeoutMs` 默认 **20 秒**，`0` = 不等（立刻超时），上限 30 分钟；
 // ② 经 AsyncLocalStorage 下推到渠道适配器（与「每账号首字预算」同一条通道）；
-// ③ 取值优先级：**链路配置 > 环境变量 > 默认 2 分钟**；
+// ③ 取值优先级：**链路配置 > 环境变量 > 默认 20 秒**；
 // ④ 高级模式面板要有可编辑的输入框（秒），保存走同一条 PATCH 通路。
 
 const { normalizeQueueWaitTimeoutMs } = await import('../../lib/combo-store.js');
@@ -25,16 +27,16 @@ const { aggregateQueueWaitTimeoutMs } = await import('../../lib/aggregate-dispat
 
 // ── ① 归一化 ──
 {
-  assert.equal(normalizeQueueWaitTimeoutMs(undefined), 120_000, '未设置 ⇒ 默认 2 分钟');
-  assert.equal(normalizeQueueWaitTimeoutMs(null), 120_000, 'null ⇒ 默认 2 分钟');
-  assert.equal(normalizeQueueWaitTimeoutMs(''), 120_000, '空白串 ⇒ 默认（不能被 Number("")=0 骗成「不等」）');
-  assert.equal(normalizeQueueWaitTimeoutMs('   '), 120_000, '全空格 ⇒ 默认');
+  assert.equal(normalizeQueueWaitTimeoutMs(undefined), 20_000, '未设置 ⇒ 默认 20 秒');
+  assert.equal(normalizeQueueWaitTimeoutMs(null), 20_000, 'null ⇒ 默认 20 秒');
+  assert.equal(normalizeQueueWaitTimeoutMs(''), 20_000, '空白串 ⇒ 默认（不能被 Number("")=0 骗成「不等」）');
+  assert.equal(normalizeQueueWaitTimeoutMs('   '), 20_000, '全空格 ⇒ 默认');
   assert.equal(normalizeQueueWaitTimeoutMs(0), 0, '0 是合法语义：不等，立刻判超时');
   assert.equal(normalizeQueueWaitTimeoutMs(90_000), 90_000, '合法值原样保留');
   assert.equal(normalizeQueueWaitTimeoutMs(500), 1_000, '低于 1 秒 ⇒ 抬到 1 秒（避免毫秒级空转）');
   assert.equal(normalizeQueueWaitTimeoutMs(9_999_999), 1_800_000, '超过 30 分钟 ⇒ 封顶 30 分钟');
   assert.equal(normalizeQueueWaitTimeoutMs(-5), 0, '负数 ⇒ 按 0 处理（与首字超时同一约定）');
-  assert.equal(normalizeQueueWaitTimeoutMs('abc'), 120_000, '非数字 ⇒ 默认');
+  assert.equal(normalizeQueueWaitTimeoutMs('abc'), 20_000, '非数字 ⇒ 默认');
 }
 
 // ── ② 通道：默认不在上下文里就是 undefined ──
@@ -46,8 +48,8 @@ const { aggregateQueueWaitTimeoutMs } = await import('../../lib/aggregate-dispat
 // ── ③ 适配器取值优先级 ──
 {
   const src = readFileSync(new URL('../../lib/qoder-adapter.js', import.meta.url), 'utf8');
-  assert.match(src, /const DEFAULT_QUEUE_TIMEOUT_MS = 2 \* 60_000;/,
-    '默认排队上限必须是 2 分钟（不是 30 分钟）');
+  assert.match(src, /const DEFAULT_QUEUE_TIMEOUT_MS = 20_000;/,
+    '默认排队上限必须是 20 秒（不是 30 分钟，也不是 2 分钟）');
   assert.doesNotMatch(src, /return 30 \* 60_000;/,
     '不得再出现「默认 30 分钟」的直写字面量');
 
@@ -95,4 +97,4 @@ const { aggregateQueueWaitTimeoutMs } = await import('../../lib/aggregate-dispat
     '界面填秒、存盘存毫秒');
 }
 
-console.log('queue-wait-option ✓ 默认 2 分钟 / 0=不等 / 链路优先于环境变量 / 下推 Qoder / UI 可调');
+console.log('queue-wait-option ✓ 默认 20 秒 / 0=不等 / 链路优先于环境变量 / 下推 Qoder / UI 可调');

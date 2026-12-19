@@ -32,7 +32,7 @@ assert.match(adv, /setRouteFirstTokenTimeout/, '首字超时输入要真的能�
 assert.match(adv, /resetRouteAdv/, '高级面板要有恢复默认按钮');
 const reset = fnBody('resetRouteAdv');
 for (const [k, v] of [['firstTokenTimeoutMs', '20000'], ['rankCacheMs', '600000'],
-  ['lockRounds', '3'], ['demoteOnError', 'true'], ['queueWaitTimeoutMs', '120000']]) {
+  ['lockRounds', '3'], ['demoteOnError', 'true'], ['queueWaitTimeoutMs', '20000']]) {
   assert.match(reset, new RegExp(`${k}\\s*:\\s*${v}`), `恢复默认必须写回 ${k}=${v}`);
 }
 // 一次 PATCH，不要逐个 setter（否则中途失败留一半新一半旧）

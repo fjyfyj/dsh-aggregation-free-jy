@@ -43,11 +43,11 @@ for (const field of ['firstTokenTimeoutMs', 'channelTimeoutMs', 'queueWaitTimeou
 assert.match(idx, /queueWaitTimeoutMs: normalizeQueueWaitTimeoutMs\(body\?\.queueWaitTimeoutMs\)/,
   '新建链路必须接 queueWaitTimeoutMs');
 
-// ── 2) 排队等待：前端不能「读不到就当 120」而不报错 ─────────────────────────
+// ── 2) 排队等待：前端不能「读不到就当 20 秒」而不报错 ───────────────────────
 {
   // 面板取值：有值用值，没值才默认（这条本身对，但它依赖后端真的返回 ⇒ 靠第 1 节保证）
-  assert.match(html, /queueWaitTimeoutMs==null\?120000:r\.queueWaitTimeoutMs/,
-    '面板缺值时应退回 120 秒（这是默认值，不是显示错误）');
+  assert.match(html, /queueWaitTimeoutMs==null\?20000:r\.queueWaitTimeoutMs/,
+    '面板缺值时应退回 20 秒（这是默认值，不是显示错误）');
   // 关键：PATCH_ONLY 必须放行，否则保存时会被当成「步骤变更」走错接口
   assert.match(html, /'queueWaitTimeoutMs'/, 'PATCH_ONLY 必须含 queueWaitTimeoutMs');
   // 保存后要把值写回本地对象，否则重画时又变回旧值

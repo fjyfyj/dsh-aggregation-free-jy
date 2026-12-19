@@ -1,7 +1,14 @@
 # dsh-aggregation-free-jy · JY First!
 
-> 把 **31 家** AI 编程渠道的账号、积分、签到、用量集中到一处，并对外暴露一个本地
-> **OpenAI 兼容网关**。DSH（DeepSeek Harness）Cordis 插件。
+> 一个插件，管住 **31 家** AI 编程渠道的账号、积分、签到和用量，
+> 再把所有模型拧成一根管子，从 `127.0.0.1:8326` 喂给任何客户端。
+
+DSH（DeepSeek Harness）Cordis 插件。装上它，你的 DSH 就长出这些本事：
+
+- 🏊 **账号池**：一个渠道挂多个号，凭证过期悄悄续，不烦你；
+- 🎁 **签到官**：到点自动领积分，领到多少、哪个号、什么时候，笔笔有账；
+- 🔌 **本地网关**：OpenAI 兼容端点，`chat/completions`、`responses`、模型列表一应俱全；
+- 🔀 **聚合链路**：几家渠道串一条链，一家挂了自动换下一家，你这边毫无感知。
 
 [![版本](https://img.shields.io/github/v/release/fjyfyj/dsh-aggregation-free-jy?label=版本&color=blue)](https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest)
 [![下载](https://img.shields.io/github/downloads/fjyfyj/dsh-aggregation-free-jy/total?label=下载)](https://github.com/fjyfyj/dsh-aggregation-free-jy/releases)
@@ -16,7 +23,7 @@
 
 一个人手上往往有好几个 AI 编程助手的账号：字节 TRAE、腾讯 CodeBuddy、讯飞 Loomy、
 商汤小浣熊、MiniMax、魔搭、七牛云……每家每天送一点免费积分，散在十几个 App 里，
-既记不住哪个号还能用、也不知道今天领没领。
+既记不住哪个号还能用、也不知道今天领没领。积分白白蒸发，账号在 App 里吃灰。
 
 这个插件把这些账号**收进一个池子**，统一做四件事：
 
@@ -38,16 +45,16 @@
 
 ### 最新版本
 
-**[`dsh-aggregation-free-jy-2.5.13.tgz`](https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest)**
+**[`dsh-aggregation-free-jy-2.5.14.tgz`](https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest)**
 · 所有历史版本见 [Releases](https://github.com/fjyfyj/dsh-aggregation-free-jy/releases)
 （71 个版本，每个都挂 `.tgz`，可挑任意版本回退）。
 
 ```bash
 # 方式一：直接从 GitHub 装最新（推荐）
-dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.13.tgz
+dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.14.tgz
 
 # 方式二：下载 .tgz 后本地安装
-dsh plugin --profile web add ./dsh-aggregation-free-jy-2.5.13.tgz
+dsh plugin --profile web add ./dsh-aggregation-free-jy-2.5.14.tgz
 
 # 方式三：直接装仓库目录（改完重启生效）
 dsh plugin --profile web add github:fjyfyj/dsh-aggregation-free-jy
@@ -94,9 +101,12 @@ dsh plugin --profile web add github:fjyfyj/dsh-aggregation-free-jy
 |---|---|
 | 自动改道 | 一家失败自动换下一家，对上层完全透明 |
 | 排序规则 | **免费优先 → 临期升序**；不按倍率（跨渠道比价无意义）|
+| 顺序可调 | 链路里每一步都可以单独调整顺序 |
 | 每步可调 | 每步可单独设 maxTokens、思考强度、提示词前缀 |
-| 排队等待 | 高级模式可调，默认 2 分钟 |
+| 排队等待 | 高级模式可调，默认 20 秒（排队不产出任何帧，等不到就立刻换下家）|
 | 只降级不封号 | 临时故障留冷却，不写永久标记 |
+
+模型选择器里的分组名是 **「聚合（跨渠道 · 顺序可调）」**，一眼可辨。
 
 ### 三、积分签到
 
@@ -127,8 +137,9 @@ Token 用量、积分流水、调用记录。**总览与明细同源** —— �
 
 ### 六、输入框旁的余额胶囊
 
-输入框右边一颗小胶囊显示当前渠道余额；点开是完整面板：全池读数、逐账号额度、
-一键领取、自动签到开关、轮换设置。切到聚合渠道时显示「聚合 · 待发」占位，
+输入框右边一颗小胶囊显示当前渠道余额。**点击**打开完整面板：全池读数、逐账号
+额度、一键领取、自动签到开关、轮换设置；**长按**循环换字号（7 / 8 / 9 / 10 / 11 档，
+默认最小档 7，告别把输入框顶到下一行）。切到聚合渠道时显示「聚合 · 待发」占位，
 发完第一条消息自动换成真实渠道与积分。
 
 ---
@@ -192,7 +203,7 @@ Token 用量、积分流水、调用记录。**总览与明细同源** —— �
 
 ## 🛠️ 开发与校验
 
-仓库自带 **116 项**回归闸门（`tools/verify/`），每条都对应一个真实踩过的坑：
+仓库自带 **125 项**回归闸门（`tools/verify/`），每条都对应一个真实踩过的坑：
 
 ```bash
 # 全量回归
@@ -261,8 +272,11 @@ node tools/verify/gateway-body-budget.mjs
 | 1.8–1.9 | 网关多端点、设备 key、局域网访问 |
 | 2.0–2.4 | 用量账本、调用记录时间线、商汤设备号派生与多账号错开 |
 | 2.5.0–2.5.2 | 商汤签到状态如实上报；设备号按账号稳定派生 |
-| **2.5.3** | TRAE 流内 4011 如实说明「SOLO 通道被限流」，不再报成额度不足 |
-| **2.5.4** | 代码审查修复 6 条：请求体上限、密钥不进 URL、失败路径走 logger、落盘节流、探针裁剪、重复 stop |
+| 2.5.3 | TRAE 流内 4011 如实说明「SOLO 通道被限流」，不再报成额度不足 |
+| 2.5.4 | 代码审查修复 6 条：请求体上限、密钥不进 URL、失败路径走 logger、落盘节流、探针裁剪、重复 stop |
+| 2.5.12 | TRAE 对话身份对齐官方客户端（`X-Device-Id` 15 位数字、`X-Machine-Id` 64 位 hex），上游不再误判限流 |
+| 2.5.13 | 积分胶囊字号扩到 7–11（默认 7）；真测进度条去掉只留文字；面板白底控件全压平；字节 4011 改为同账号退避重试 3 次 + 冷却 60s→10s |
+| **2.5.14** | 排队等待默认 2 分钟 → **20 秒**；胶囊「刷新」同时刷折叠态数字（此前只刷全池列表，徽标缓存 120 秒不动）；介绍文档重写 |
 
 完整记录见 [`CHANGELOG.md`](CHANGELOG.md)。
 
@@ -270,9 +284,9 @@ node tools/verify/gateway-body-budget.mjs
 
 ## ⚠️ 已知限制
 
-- **TRAE 的 SOLO 通道会被限流**（业务码 `4011`）。实测换号/换模型/换通道/跨日都
-  无效，只有 `deepseek-V3` 与 `doubao-2.0-mini` 走 `git_ai` 通道能出字。属上游
-  通道级限制，插件侧无法绕过。
+- **TRAE 4011 是上游随机短拒**，与模型名、请求体、频率均无关；实测原地等待 4–8 秒即恢复。
+  插件现在同账号退避重试 3 次（1.5s / 3s / 4.5s），失败才换号，冷却也收紧到 10 秒，
+  不再把一次抖动放大成一分钟黑障。
 - **商汤小浣熊签到**目前需要人机验证，插件会如实提示「去点」，不会伪造验证。
 - **登录态在沙箱里读不到**：插件只对自己的账号池负责，不读系统里其它 App 的数据。
 - 各家上游接口随时可能变，某个渠道突然不可用通常是上游改了东西。

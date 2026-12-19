@@ -5938,8 +5938,8 @@ if(CHANNELS.length){
         rankCacheMs: Number.isFinite(Number(r.rankCacheMs)) ? Number(r.rankCacheMs) : 600000,
         lockRounds: Number.isFinite(Number(r.lockRounds)) ? Number(r.lockRounds) : 3,
         demoteOnError: r.demoteOnError !== false,
-        /* 上游排队最长等待（用户 2026-12-05 要求）：默认 2 分钟。 */
-        queueWaitTimeoutMs: Number.isFinite(Number(r.queueWaitTimeoutMs)) ? Number(r.queueWaitTimeoutMs) : 120000,
+        /* 上游排队最长等待（用户 2026-12-05 要求；2026-12-19 默认改为 20 秒）。 */
+        queueWaitTimeoutMs: Number.isFinite(Number(r.queueWaitTimeoutMs)) ? Number(r.queueWaitTimeoutMs) : 20000,
         steps:(r.steps||[]).map(function(st){ return {ch:st.ch, m:st.m}; })});
     });
     if(builtin && typeof builtin==='object') window.LUCKY_ON = builtin.on === true;
@@ -7021,10 +7021,10 @@ if(CHANNELS.length){
       /* 上游排队等待（用户 2026-12-05 要求） */
       +'<div style="'+rowStyle+'">'
         +'<span class="rt-act" style="cursor:default">排队等待</span>'
-        +'<input type="number" min="0" max="1800" step="10" value="'+Math.round((r.queueWaitTimeoutMs==null?120000:r.queueWaitTimeoutMs)/1000)+'" style="'+inp+'" '
+        +'<input type="number" min="0" max="1800" step="10" value="'+Math.round((r.queueWaitTimeoutMs==null?20000:r.queueWaitTimeoutMs)/1000)+'" style="'+inp+'" '
           +'title="上游说「排队中」时最多等多久，超过就报超时换下一个渠道。0 = 不等，立刻换" '
           +'onchange="window.setRouteQueueWait('+ci+',this.value)">'
-        +'<span style="'+hint+'">秒 · 0 = 不等，立刻换 · 默认 120 秒</span></div>'
+        +'<span style="'+hint+'">秒 · 0 = 不等，立刻换 · 默认 20 秒</span></div>'
       /* 报错排后 */
       +'<div style="'+rowStyle+'">'
         +'<span class="rt-act" style="cursor:default">报错排后</span>'
@@ -7067,8 +7067,8 @@ if(CHANNELS.length){
    */
   window.resetRouteAdv=function(ci){
     var r=ROUTES[ci]; if(!r) return;
-    var dft={firstTokenTimeoutMs:20000, channelTimeoutMs:60000, rankCacheMs:600000, lockRounds:3, demoteOnError:true, queueWaitTimeoutMs:120000};
-    window.__advSave(ci,dft,'已恢复默认（账号级 20 秒 · 渠道级 60 秒 · 排队 120 秒 · 缓存 10 分钟 · 锁 3 轮 · 报错排后开）');
+    var dft={firstTokenTimeoutMs:20000, channelTimeoutMs:60000, rankCacheMs:600000, lockRounds:3, demoteOnError:true, queueWaitTimeoutMs:20000};
+    window.__advSave(ci,dft,'已恢复默认（账号级 20 秒 · 渠道级 60 秒 · 排队 20 秒 · 缓存 10 分钟 · 锁 3 轮 · 报错排后开）');
   };
 
   window.setRouteLockRounds=function(ci,value){
