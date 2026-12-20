@@ -147,8 +147,8 @@ github:fjyfyj/dsh-aggregation-free-jy#v2.5.15
 
 | 渠道 | 说明 |
 |------|------|
-| **CodeBuddy（腾讯 CB）** | 模型最多，积分量大，国内直连稳定，首选 |
-| **WorkBuddy（WB）** | 包含 DeepSeek 4.1 Flash，每个账号每日额度相当可观；⚠️ 注册时需要挂梯子 |
+| **B 国内版** | 模型最多，积分量大，国内直连稳定，首选 |
+| **B 国际版** | 包含 DeepSeek 4.1 Flash，每个账号每日额度相当可观；⚠️ 注册时需要挂梯子 |
 | **魔搭 ModelScope** | 35 个模型，支持多账号，运行稳定 |
 | **TRAE（字节）** | 积分充足，日常使用稳定 |
 | **Raccoon（商汤）** | 支持多账号叠加，余额积累明显 |
@@ -241,9 +241,9 @@ github:fjyfyj/dsh-aggregation-free-jy#v2.5.15
 
 感谢以下插件的思路与灵感，没有它们就没有这个项目：
 
-- **[dsh-providers-hub](https://github.com/fjyfyj/dsh-providers-hub)** — 最初的基底插件，31 家渠道、多账号池和网关从它这里起步
-- **[dsh-our-free-model](https://github.com/dsh-our-free-model)** — 免费模型聚合的先行者，让我看到了这条路是可行的
-- **[dsh-xdpool](https://github.com/dsh-xdpool)** — 多账号池管理的架构参考，给了这个插件扎实的骨架
+- **dsh-providers-hub** — 最初的基底插件，31 家渠道、多账号池和网关从它这里起步
+- **dsh-our-free-model** — 免费模型聚合的先行者，让我看到了这条路是可行的
+- **dsh-xdpool** — 多账号池管理的架构参考，给了这个插件扎实的骨架
 
 感谢 DSH Go 生态，感谢 DeepSeek——让一个没有电脑的学生，也能在手机上养活一条大肥鱼。🐟
 
