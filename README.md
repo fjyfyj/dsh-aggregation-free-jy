@@ -258,7 +258,6 @@ github:fjyfyj/dsh-aggregation-free-jy#v2.5.15
 - **dsh-providers-hub** — 最初的基底插件，31 家渠道、多账号池和网关从它这里起步
 - **dsh-our-free-model** — 免费模型聚合的先行者，让我看到了这条路是可行的
 - **dsh-xdpool** — 多账号池管理的架构参考，给了这个插件扎实的骨架
-
 - **DSH Go** — 没有它就没有这个插件：开发在这上面，最终使用也在这上面
 - **DeepSeek** — 大肥鱼本鱼
 
