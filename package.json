@@ -6,7 +6,7 @@
         "undici": "^8.11.2",
         "wreq-js": "^3.2.0"
     },
-    "description": "JY First! · 手机也能养大肥鱼 — 31家渠道积分池聚合，每日签到领积分，智能路由链路，OpenAI兼容网关，专为 DSH Go 手机端深度适配",
+    "description": "JY First! · 聚合31家免费积分渠道，路由链路自动切换、按积分优先调度，积分可视化，每天薅完当日额度，大肥鱼顿顿吃饱",
     "devDependencies": {
         "@deepseek-ai/cordis": "~4.1.0",
         "@deepseek-ai/dsh-agent": "^0.1.2-rc.1 || ^0.1.7-rc.2 || ^0.2.0-rc.1 || ^0.2.1-rc.2 || ^0.2.2-rc.1 || ^0.3.0-rc.1",
