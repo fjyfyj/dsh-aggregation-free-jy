@@ -1,73 +1,92 @@
-# JY First! · Aggregation hub
+# 🐳 JY First! · The Big Fish's Canteen
 
-**31 AI coding providers. One plugin to rule them all.**
+**Credits from 31 providers, every day, funnelled into one pool to feed a very hungry big fish.**
 
-Too many accounts to track? Forgot to claim today's credits? Tired of switching
-client configs every time you change providers?
-JY First! handles all of that, leaving you with one clean chat interface.
+> Student. No computer, just a phone — and the whole plugin was built on that phone with **DSH Go**.
+> Wanted to run DeepSeek, didn't want to burn money — then found out these providers hand out
+> credits every single day. One month, 979 rounds of conversation, 6032M tokens later, here it is.
+> The fish eats well now. Cost: zero.
+
+---
+
+## In one line
+
+Other plugins help you **call** models. This one helps you **stack up the food**.
+
+- Sign in daily and credits from 31 providers flow into the pool automatically;
+- Routing chains wire several providers of the same model into one entry — a rate limit, an error, an empty balance just hands off to the next one, **silently**;
+- Credits are visible and auditable in the UI — **use the expiring ones first, and eat the ones that reset today** so nothing is wasted.
 
 ---
 
 ## What it does
 
-### 🏊 Multi-account pools · Silent credential refresh
+### 🏊 Account pools · one account is never enough
 
-Attach multiple accounts to a single provider. The scheduler picks automatically:
-**free models first, then paid ones sorted by expiry** — soonest-to-expire goes first.
-Credentials are refreshed silently in the background before they expire.
+Attach multiple accounts per provider. Scheduling is automatic: **free models first,
+soonest-to-expire first**. Credentials refresh silently in the background; temporary
+failures self-heal via soft degradation, and only a permanent ban lands on the blocklist.
 
-Each account has its own 20-second first-token budget. If one account stalls, only
-that account is rotated — the entire chain keeps running. Transient failures
-soft-degrade and self-heal; permanent bans are the only thing that gets blacklisted.
+Each account gets its own 20-second time-to-first-token budget — a stuck account only
+swaps itself out, never dragging the whole chain down.
 
-### 🔀 Aggregation chains · Automatic failover
+### 🔀 Routing chains · if one dies, the next takes over
 
-Wire any combination of providers into an **"Aggregate (cross-provider · order adjustable)"**
-chain, exposed as a single entry in the model picker.
+String any number of providers into a chain; it shows up as a single entry in the model picker.
 
-- One provider fails → next one takes over, transparently;
-- Step order is manually adjustable;
-- Each step can override maxTokens, thinking intensity, and system-prompt prefix;
-- Queue-wait timeout is configurable, defaulting to **20 seconds** — a queued provider emits
-  no frames at all, so waiting longer than that means staring at "thinking" with no signal;
-  the chain moves on to the next candidate instead.
+- **Same model, many providers** — one outage and the next one takes over;
+- **Mixed providers, mixed models** — squeeze every last credit out;
+- Order is manually adjustable; policies: credits-first / strict order / random / expiring-first;
+- Per-step maxTokens, reasoning effort, and prompt prefix;
+- Queue wait defaults to **20 s** — no frames are emitted while waiting, so a slow queue immediately falls through to the next candidate instead of leaving you staring at "thinking…".
 
-### 🎁 Credits & check-ins · Every claim is logged
+### 🎁 Auto check-in · it claims on schedule, and gives you a receipt
 
-One-tap claim or scheduled auto check-in — but never silent: you get a receipt.
-Every claim is recorded (which account, how many credits, when).
-The ledger and the summary come from the same source, so the numbers always match.
+Claim everything manually with one tap, or let auto check-in handle it — **can be toggled on/off, schedule is yours**.
+Every claim is recorded (which account, how many credits, when). The ledger and the overview read
+from the same source, so you never see "overview says 100K, details add up to 80K".
 
-### 🔌 Local OpenAI-compatible gateway
+Don't want to wait? Claim manually anytime — takes a second.
 
-`http://127.0.0.1:8326` — starts automatically, works with any OpenAI-format client:
+### 🔌 LAN token hub
 
-| Endpoint | Description |
+`http://127.0.0.1:8326` is up the moment you install. Other apps on the phone, computers
+and tablets on your LAN, any OpenAI-compatible agent — all can plug in and call your whole provider pool.
+
+**One phone, an AI server for the whole household.**
+
+| Endpoint | Purpose |
 |---|---|
-| `POST /v1/chat/completions` | Standard Chat Completions with streaming SSE |
+| `POST /v1/chat/completions` | Standard chat, streaming SSE |
 | `POST /v1/responses` | OpenAI Responses format |
 | `GET /v1/models` | Live model list |
 | `GET /health` | Health check |
 
-LAN access is toggleable. Multiple devices each hold an independent device key;
-`/dsh/*` panel endpoints require an `X-Device-Key` header.
+LAN access is toggleable; each device holds its own key, and `/dsh/*` panel endpoints require an `X-Device-Key` header.
 
-### 📊 Usage ledger · Call timeline
+### 📊 Usage ledger · every credit accounted for
 
-Every request is logged: which provider, which account, how many tokens, how many
-credits. The summary and detail rows come from the same store — the numbers
-cross-check cleanly.
+Which provider served each request, which account, how many tokens, how many credits — all on a timeline.
+Overview and details share one source, so the numbers verify each other.
 
-### 💊 Composer capsule · Balance at a glance
+### 💊 The capsule next to the input box
 
-A small capsule sits beside the input field showing the current provider's balance:
+A small capsule sits next to the input box showing the current provider's credits:
 
-- **Tap**: open the full panel — pool balances, per-account quotas, one-tap claim,
-  auto check-in toggle, rotation settings;
-- **Long-press**: cycle through font sizes (7 / 8 / 9 / 10 / 11, default is the
-  smallest, size 7 — no more pushing the input field off-screen);
-- When the aggregate route is selected, the capsule shows "Aggregate · pending"
-  until the first message goes out, then switches to the real provider and balance.
+- **Tap**: open the panel — pool-wide readings, per-account balances, one-tap claim, auto check-in toggle;
+- **Long-press**: cycle font sizes (7 / 8 / 9 / 10 / 11) if it's too wide;
+- On a routing chain it shows "aggregate · pending", then fills in the real provider and credits after the first message.
+
+Capsule pushing your input box to the next line? Long-press for a smaller size, or adjust panel size in settings.
+
+### 🔛 Toggle providers and models individually
+
+Turn off providers you don't want, and individual models too — they vanish from routing candidates.
+Accounts and config are kept; re-enable anytime.
+
+### 📦 Moving phones? Export your credentials
+
+Account credentials can be exported as a package with optional password encryption; import on the new phone and everything comes back at once.
 
 ---
 
@@ -77,23 +96,29 @@ A small capsule sits beside the input field showing the current provider's balan
 dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.15.tgz
 ```
 
-A **full restart of DSH** is required after installation — refreshing the page is
-not enough for backend changes to take effect.
+Or simply hand the repo address to DSH:
+
+```
+github:fjyfyj/dsh-aggregation-free-jy#v2.5.15
+```
+
+**Fully restart DSH afterwards** (not a page refresh) for the backend changes to take effect.
+
+> ⚠️ The panel has no native UI yet — open the **web view** to reach the full management interface.
+> The capsule next to the input box is native and works regardless.
 
 ---
 
 ## Getting started
 
-1. **Sign in**: open the plugin panel and sign in to each provider (OAuth, API key,
-   or account/password depending on the provider);
-2. **Pick a model**: select "Aggregate (cross-provider · order adjustable)" in the
-   model picker to use the aggregation chain;
-3. **Check balances**: the capsule beside the input field shows live credits; tap it
-   for a full breakdown;
-4. **Claim credits**: use "Claim all" in the panel, or enable auto check-in to let
-   the plugin claim on schedule;
-5. **Review usage**: the usage ledger shows every call with provider, account,
-   token count, and credit spend.
+1. **Sizes** — three layers: capsule size (the pill by the input box), panel size (what opens on tap),
+   and web-view padding (top 86 / bottom 0 by default, clearing the two native buttons at the top);
+2. **Sign in** — add accounts per provider (OAuth / API key / username+password depending on the vendor);
+3. **Claim** — one-tap "claim all", or enable auto check-in;
+4. **Build a chain** — Chains page → New, wire several providers of the same model together once and forget it;
+5. **Pick a model** — select the chain or a single model in the model picker and start chatting;
+6. **Watch the capsule** — balances at a glance, tap for details;
+7. **Check the ledger** — see which provider served each call and what it cost.
 
 ---
 
@@ -110,7 +135,7 @@ data root.
 
 ## Supported providers (31)
 
-CodeArts (Huawei Cloud), CodeBuddy (Tencent), WorkBuddy, LobsterAI (NetEase Youdao),
+CodeArts (Huawei Cloud), B Domestic, B International, LobsterAI (NetEase Youdao),
 Qoder / Qoder China, TRAE (ByteDance), Cline, Loomy (iFlytek), Raccoon (SenseTime),
 MiniMax Code China / International, ZCode (Zhipu), OpenCode, Gemini Code Assist,
 OfficeAce (Huawei ModelArts), Accio (Alibaba), AStudio (iFlytek),
@@ -132,3 +157,42 @@ Full table with provider IDs and login methods: [GitHub README](https://github.c
   complete it rather than faking it.
 - Provider APIs can change without notice; a provider going silent usually means
   an upstream change, not a plugin bug.
+
+---
+
+## 🙏 Credits
+
+- **dsh-providers-hub** — the original base this plugin started from
+- **dsh-our-free-model** — the pioneer of free-model aggregation
+- **dsh-xdpool** — architectural reference for multi-account pooling
+- **DSH Go** — none of this would exist without it: built on it, and it's where the plugin runs
+
+---
+
+## 💬 Community
+
+Questions, ideas, want to compare notes? Join the QQ group:
+
+> **Group: 1141084341**
+
+---
+
+## ⭐ A star, if it helped
+
+If this plugin is useful to you, a Star on the repo means a lot to me 🐟
+
+---
+
+## 📄 License
+
+**MIT** (see [LICENSE](https://github.com/fjyfyj/dsh-aggregation-free-jy/blob/main/LICENSE)).
+
+---
+
+## ⚠️ Usage notice
+
+This project is for **learning and research** purposes only. All provider accounts must be
+registered by you, under each provider's own terms of service. The plugin does not bypass
+any human verification, does not fake validation results, and does not register accounts on
+your behalf. Any risk arising from its use is yours to bear; if a provider explicitly
+prohibits this kind of automation, stop using that provider.
