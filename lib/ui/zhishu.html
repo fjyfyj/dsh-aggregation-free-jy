@@ -1092,6 +1092,31 @@ html.sheet-open,html.sheet-open body{overflow:hidden!important;overscroll-behavi
 .cap-nums span{display:block;font-size:9px;color:var(--txt-3);margin-top:1px}
 .cap-foot{display:flex;gap:8px;margin-top:14px}
 
+/* ---------- 重排后的尺寸抽屉（用户 2026-12-20：「一眼望过去都是蒙蒙的」） ---------- */
+.cap-sec{margin-top:16px;padding-top:13px;border-top:1px solid var(--line)}
+.cap-sec:first-child{margin-top:0;padding-top:0;border-top:none}
+.cap-sec-h{display:flex;align-items:baseline;gap:7px;margin-bottom:9px}
+.cap-sec-h .n{width:16px;height:16px;flex:none;border-radius:5px;font-size:9.5px;font-weight:800;
+  line-height:16px;text-align:center;background:rgba(34,211,238,.16);color:#7ff0ff;align-self:center}
+.cap-sec-h b{font-size:12px;color:var(--txt);font-weight:700}
+.cap-sec-h em{font-style:normal;font-size:10px;color:var(--txt-3);margin-left:auto}
+/* 一个可调项 = 标签 + 当前值 + 滑杆 + 下限/上限标注，四项都在同一格里，不会和邻居混在一起 */
+.cap-field{padding:9px 11px 7px;border-radius:11px;background:rgba(255,255,255,.028);
+  border:1px solid var(--line);margin-top:8px}
+.cap-field:first-of-type{margin-top:0}
+.cap-fh{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.cap-fh b{font-size:11.5px;color:var(--txt);font-weight:600}
+.cap-fh .v{font-size:11.5px;color:#7ff0ff;font-weight:700;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.cap-fh .v small{font-size:9.5px;color:var(--txt-3);font-weight:400;margin-left:3px}
+.cap-fd{display:flex;align-items:center;justify-content:space-between;margin-top:2px;
+  font-size:9px;color:var(--txt-3);font-family:var(--mono)}
+.cap-field .cap-range{margin-top:-1px}
+.cap-tip{font-size:10px;line-height:1.6;color:var(--txt-3);margin-top:5px}
+.cap-tip b{color:var(--txt-2);font-weight:600}
+/* 两档按钮（占位小球 / 积分胶囊）：一个结论 + 一行档位，不要和上面滑杆混排 */
+.cap-fh .seg{display:flex;gap:5px}
+.cap-fh .seg .cap-chip{flex:none;padding:5px 11px;font-size:10.5px;border-radius:8px;font-weight:600}
+
 .apibar{display:flex;align-items:center;gap:6px;margin:2px 16px 0;padding:7px 10px;border-radius:10px;
   background:rgba(255,255,255,.03);border:1px solid var(--line);font-size:11px;color:var(--txt-3)}
 .apibar i{width:6px;height:6px;border-radius:50%;background:#f59e0b;flex:0 0 auto}
@@ -8477,9 +8502,15 @@ window.CAP_PRESETS = {
   mid:  {preset:'mid',   scale:1,  width:292, maxvw:86, bodyH:96},
   big:  {preset:'big',   scale:1.08, width:338, maxvw:88, bodyH:132}
 };
-/* 面板固定部分（头部+总积分+当前渠道+标题+底注）在 scale=1 时约 178px */
+/* 面板固定部分（头部+总积分+当前渠道+标题+底注）在 scale=1 时约 178px。
+   ⚠️ 必须与客户端 `lib/client/jet-hub.js` 的 `CAP_CHROME_EST` 同一个数（两处一起改）。 */
 var CAP_CHROME = 178;
 
+/**
+ * 面板总高估算（保留给旧调用方）。
+ * ⚠️ **新代码一律用 `capSummary().panelH`**：那条口径还含 62vh / 560px 两个上限，
+ *    与客户端实际生效值一致；本函数只是「178 + bodyH」的裸估算。
+ */
 function capTotalH(u){ return Math.round((CAP_CHROME + u.bodyH) * u.scale); }
 /**
  * 胶囊尺寸的**读**：以后端 `/settings` 的 `capsule` 为准（异步覆盖）。
@@ -8512,12 +8543,20 @@ function capApplyFromServer(cfg){
   if(typeof capRender==='function') capRender();
 }
 
+/**
+ * 设置页那一行的右侧数值。
+ *
+ * ⚠️ 走 `capSummary()` 的**同一口径**（用户 2026-12-20：「显示的与实际不符」）：
+ * 原来这里独立算 `width × scale` 与 `capTotalH()`，后者只是「178 + bodyH」的估算，
+ * 而客户端还有 62vh / 560px 两个上限 —— 窄屏机型上两边就会对不上。
+ */
 window.refreshCapLabel = function(){
   var el=document.getElementById('setCapSize');
   if(!el) return;
   var u=window.CAPUI, p=window.CAP_PRESETS[u.preset];
-  el.textContent = (p?p.preset==='small'?'小屏':p.preset==='big'?'大屏':'常规':'自定义')
-    + ' · ' + Math.round(u.width*u.scale) + '×' + capTotalH(u);
+  var sm = window.capSummary ? window.capSummary() : null;
+  var name = (p ? (p.preset==='small'?'小屏':p.preset==='big'?'大屏':'常规') : '自定义');
+  el.textContent = name + (sm ? ' · ' + sm.widthPx + '×' + sm.panelH : '');
 };
 
 window.capSet = function(k, val){
@@ -8593,7 +8632,9 @@ window.capSave = function(){
     dockH:Math.round(u.dockH||7),
     pillFz:Math.round(u.pillFz||7)
   }}}).then(function(){
-    toast('已保存：面板 '+Math.round(u.width*u.scale)+'×'+capTotalH(u)+'，胶囊下次打开即生效');
+    var sm=window.capSummary?window.capSummary():null;
+    toast('已保存：面板 '+(sm?sm.widthPx+'×'+sm.panelH:Math.round(u.width*u.scale))
+      +'，胶囊下次打开即生效');
   }).catch(function(e){
     toast('同步到胶囊失败：'+((e&&e.msg)||'接口错误'));
   });
@@ -8641,84 +8682,178 @@ window.capCopy = function(){
 function capRender(){
   var u = window.CAPUI, body = document.getElementById('capBody');
   if(!body) return;
-  var w = Math.round(u.width), h = capTotalH(u);
-  var devW = 320, maxPvH = 150;
-  var realW = Math.min(u.width, 390*u.maxvw/100);
-  var ratio = Math.min(devW/390, maxPvH/h);
-  var pvW = Math.round(realW * ratio);
-  var pvH = Math.round(h * ratio);
-  var rows = Math.max(1, Math.min(7, Math.round(u.bodyH / 26)));
-  var lines = '';
-  for(var i=0;i<rows;i++) lines += '<div class="cr" style="opacity:'+(i===0?'1':'.62')+'"></div>';
-
-  var chips = '';
-  [['small','小屏'],['mid','常规'],['big','大屏']].forEach(function(p){
-    chips += '<div class="cap-chip'+(u.preset===p[0]?' on':'')+'" onclick="window.capPreset(\''+p[0]+'\')">'+p[1]+'</div>';
-  });
 
   /**
-   * ⚠️ 四个滑杆的 min/max **必须与后端 `lib/ui-settings.js` 的 CAPSULE_RANGE 一致**：
-   * 后端会把越界值静默夹回，前端却按滑杆值预览 ⇒ 用户看到「拖到 220、实际 200」
-   * 这种对不上的数字（2026-11-22 审查报告 M8）。改范围请两处一起改。
+   * ## 这个抽屉为什么重排（用户 2026-12-20）
+   *
+   * > 「在插件里面改那个面板长度宽度那个地方，把它全部重排一遍，合理一点，
+   * >   排的够清楚一点……一眼望过去都是蒙蒙的，都不知道是调啥，哪个该怎么调？
+   * >   而且它显示的也与它实际的不符。」
+   *
+   * 旧版把 6 个滑杆 + 3 个档位组 + 预览 + 数字卡全平铺成一条长龙，没有分组、
+   * 没有「这个值实际会变成多少」，而且**行数按 bodyH/26 瞎估**（面板早改成一整块
+   * 滚动、不再切行），所以显示与实际对不上。
+   *
+   * 新版口径：
+   *   ① 分成四组（预设 / 面板尺寸 / 两个胶囊），每组有编号和标题；
+   *   ② 每个可调项是一个**独立小卡片**：名字 + 当前实际值 + 滑杆 + 上下限；
+   *   ③ 所有「派生值」（实际宽度、面板最高、列表行数）都**跟着算**，不再写死；
+   *   ④ 「面板宽度」与「最多占屏宽」合并成一个「实际宽度」读数，用户不用自己乘。
    */
+
+  /* ── 生效值的唯一计算口径（显示与预览都读这里，保证「显示 == 实际」） ── */
+  var CAP_SUM = window.capSummary();
+  var u2 = window.CAPUI;
+  var rows = CAP_SUM.listRows;
+  var lines = '';
+  for(var i=0;i<Math.min(7, Math.max(1, rows));i++) lines += '<div class="cr" style="opacity:'+(i===0?'1':'.62')+'"></div>';
+
+  var chips = '';
+  [['small','小屏手机'],['mid','常规'],['big','平板/大屏']].forEach(function(p){
+    chips += '<div class="cap-chip'+(u2.preset===p[0]?' on':'')+'" onclick="window.capPreset(\''+p[0]+'\')">'+p[1]+'</div>';
+  });
+
+  /** 一个滑杆项：名字 + 实际值 + 滑杆 + 上下限。 */
+  function field(id, name, unit, min, max, step, value, display, hint){
+    return '<div class="cap-field">'
+      +'<div class="cap-fh"><b>'+name+'</b><span class="v">'+display+'</span></div>'
+      +'<input class="cap-range" type="range" min="'+min+'" max="'+max+'" step="'+step
+      +'" value="'+value+'" oninput="window.capSet(\''+id+'\',this.value)">'
+      +'<div class="cap-fd"><span>'+min+(unit||'')+'</span><span>'+max+(unit||'')+'</span></div>'
+      +(hint?'<div class="cap-tip">'+hint+'</div>':'')
+      +'</div>';
+  }
+  /** 档位项：名字 + 一行档位按钮。 */
+  function segs(name, list, current, fn, hint){
+    var btns = list.map(function(h){
+      return '<div class="cap-chip'+(current===h?' on':'')+'" onclick="window.'+fn+'('+h+')">'+h+'</div>';
+    }).join('');
+    return '<div class="cap-field">'
+      +'<div class="cap-fh"><b>'+name+'</b><span class="seg">'+btns+'</span></div>'
+      +(hint?'<div class="cap-tip">'+hint+'</div>':'')
+      +'</div>';
+  }
+
+  /* 预览：面板宽高按**实际生效值**等比缩到 320×150 的样机里 */
+  var devW = 320, maxPvH = 150;
+  var realW = CAP_SUM.widthPx;
+  var realH = CAP_SUM.panelH;
+  var ratio = Math.min(devW/390, maxPvH/realH);
+  var pvW = Math.max(40, Math.round(realW * ratio));
+  var pvH = Math.max(30, Math.round(realH * ratio));
+
   body.innerHTML =
-    '<div class="cap-chips">'+chips+'</div>'
-    +'<div class="cap-lbl"><b>整体缩放</b><span>'+u.scale.toFixed(2)+'×</span></div>'
-    +'<input class="cap-range" type="range" min="0.8" max="1.25" step="0.05" value="'+u.scale+'" oninput="window.capSet(\'scale\',this.value)">'
-    +'<div class="cap-lbl"><b>面板宽度</b><span>'+w+'px</span></div>'
-    +'<input class="cap-range" type="range" min="236" max="380" step="4" value="'+w+'" oninput="window.capSet(\'width\',this.value)">'
-    +'<div class="cap-lbl"><b>最多占屏宽</b><span>'+u.maxvw+'%</span></div>'
-    +'<input class="cap-range" type="range" min="60" max="96" step="2" value="'+u.maxvw+'" oninput="window.capSet(\'maxvw\',this.value)">'
-    +'<div class="cap-lbl"><b>其他渠道列表高度</b><span>'+u.bodyH+'px · 约 '+rows+' 行</span></div>'
-    +'<input class="cap-range" type="range" min="56" max="200" step="4" value="'+u.bodyH+'" oninput="window.capSet(\'bodyH\',this.value)">'
-    /* 占位小球（「聚合 · 待发」）高度（用户 2026-12-13 要求）。
-       ⚠️ 三档按钮而不是滑杆：这颗球只在**发第一条消息之前**出现，滑杆拖拽时
-          聊天界面看不到它、也就看不出「还顶不顶输入框」，来回试很费劲。
-       ⚠️ 档位 10/9/8/7（= 字号，不是高度）必须与后端 CAPSULE_RANGE.dockH 一致。
-          调高度纠正不了顶框 —— 顶框的成因是宽度，见 ui-settings 的复盘。 */
-    +'<div class="cap-lbl"><b>占位小球大小</b><span>'
-      +(u.dockH||7)+' 号字 · 只在「聚合 · 待发」时出现</span></div>'
-    +'<div class="cap-chips">'
-      +[10,9,8,7].map(function(h){
-        return '<div class="cap-chip'+((u.dockH||7)===h?' on':'')+'"'
-          +' onclick="window.capSetDock('+h+')">'+h+' 号</div>';
-      }).join('')
+
+    /* ── 组 1：预设 ── */
+    '<div class="cap-sec">'
+      +'<div class="cap-sec-h"><span class="n">1</span><b>先挑一个起点</b><em>选完还能微调</em></div>'
+      +'<div class="cap-chips">'+chips+'</div>'
+      +'<div class="cap-tip">三种机型各给一套合适的值。点了之后下面四项会一起变，'
+        +'再按需要单独拖某一项即可（会自动变成「自定义」）。</div>'
     +'</div>'
-    +'<div class="cap-note">就是对话框旁边那颗「聚合 · 待发」。它太宽会把输入框挤到下一行，'
-      +'调小一号就好；也可以直接在聊天界面点那颗球换档。</div>'
-    /* 真胶囊（显示积分/余额那颗）字号档（用户 2026-12-17 要求）。
-       ⚠️ 与占位小球分开的字段 `pillFz`：两件东西可能同时出现，共用一档会互相连动。
-       ⚠️ 档位 7–11 = 字号（10 号是原来的大小），必须与后端 CAPSULE_RANGE.pillFz 一致。 */
-    +'<div class="cap-lbl"><b>积分胶囊大小</b><span>'
-      +(u.pillFz||7)+' 号字 · 显示余额的那颗</span></div>'
-    +'<div class="cap-chips">'
-      +[7,8,9,10,11].map(function(h){
-        return '<div class="cap-chip'+((u.pillFz||7)===h?' on':'')+'"'
-          +' onclick="window.capSetPill('+h+')">'+h+' 号</div>';
-      }).join('')
+
+    /* ── 组 2：面板尺寸 ── */
+    +'<div class="cap-sec">'
+      +'<div class="cap-sec-h"><span class="n">2</span><b>展开后的面板多大</b><em>点胶囊弹出来的那块</em></div>'
+      + field('width','面板宽度','px',236,380,4,Math.round(u2.width),
+              Math.round(u2.width)+'<small>px</small>',
+              '设计宽度。<b>实际宽度还会被下一项「最多占屏宽」卡住</b>，取两者较小的那个。')
+      + field('maxvw','最多占屏宽','%',60,96,2,u2.maxvw,
+              u2.maxvw+'<small>%</small>',
+              '防止宽过界。窄屏手机上它的作用比上面那项大。')
+      + field('scale','整体缩放','×',0.8,1.25,0.05,u2.scale,
+              Number(u2.scale).toFixed(2)+'<small>×</small>',
+              '把上面两个的<b>最终结果</b>整体放大或缩小，锚点在胶囊右下角，往里长，不会盖住输入框。')
+      + field('bodyH','面板高度参考','px',56,200,4,Math.round(u2.bodyH),
+              Math.round(u2.bodyH)+'<small>px</small>',
+              '面板是<b>一整块滚动</b>的：内容长多高就多高。这个值只决定「最多给多高」，不会把某一区块切矮。')
+      +'<div class="cap-pv" style="height:206px">'
+        +'<div class="dev" style="width:'+devW+'px;height:'+Math.max(120,pvH+40)+'px;top:10px">'
+          +'<div class="pp" style="right:12px;bottom:24px;width:'+pvW+'px;height:'+pvH+'px">'
+            +'<div class="l blue" style="width:58%"></div>'
+            +'<div class="l gold" style="width:30%;margin-top:4px"></div>'
+            +'<div class="lst" style="height:'+Math.max(10,Math.round(pvH*0.44))+'px;bottom:6px">'+lines+'</div>'
+          +'</div>'
+          +'<div class="pillm" style="right:12px;bottom:9px;width:'+Math.round(40*ratio)+'px;'
+            +'height:'+Math.round(22*ratio)+'px;min-height:9px"></div>'
+        +'</div>'
+        +'<div class="capx" style="background:linear-gradient(180deg,transparent,rgba(8,13,24,.92))">'
+          +'实际生效 '+CAP_SUM.widthPx+'×'+CAP_SUM.panelH+' px · 屏宽 390 时占 '+CAP_SUM.widthPct+'%'
+        +'</div>'
+      +'</div>'
+      +'<div class="cap-nums">'
+        +'<div><b>'+CAP_SUM.widthPx+'</b><span>实际宽 px</span></div>'
+        +'<div><b>'+CAP_SUM.panelH+'</b><span>面板最高 px</span></div>'
+        +'<div><b>'+Number(u2.scale).toFixed(2)+'×</b><span>缩放</span></div>'
+        +'<div><b>'+CAP_SUM.listRows+'</b><span>约几行渠道</span></div>'
+      +'</div>'
+      +'<div class="cap-tip">面板锚在胶囊右下角，只往<b>左和下方</b>长；上方空间不够会自动翻到胶囊下方，'
+        +'不用手动改。这三个数（实际宽 / 面板最高 / 行数）都是按当前设置<b>算出来的</b>，'
+        +'和聊天界面里看到的一致。</div>'
     +'</div>'
-    +'<div class="cap-note">就是输入框旁边显示「12.5K」那颗。它太宽同样会把输入框顶到下一行，'
-      +'7 号最小（最不容易顶输入框）、10 号是原来的大小；也可以直接在聊天界面长按那颗胶囊换档（点一下是打开面板）。</div>'
-    +'<div class="cap-pv" style="height:206px"><div class="dev" style="width:'+devW+'px;height:'+Math.max(120,pvH+40)+'px;top:10px">'
-      +'<div class="pp" style="right:12px;bottom:24px;width:'+pvW+'px;height:'+pvH+'px">'
-      +'<div class="l blue" style="width:58%"></div><div class="l gold" style="width:30%;margin-top:4px"></div>'
-      +'<div class="lst" style="height:'+Math.max(10,Math.round(pvH*0.44))+'px;bottom:6px">'+lines+'</div></div>'
-      +'<div class="pillm" style="right:12px;bottom:9px;width:'+Math.round(40*ratio)+'px;height:'+Math.round(22*ratio)+'px;min-height:9px"></div>'
-    +'</div><div class="capx" style="background:linear-gradient(180deg,transparent,rgba(8,13,24,.92))">展开后面板 '+w+'×'+h+'（屏宽 390 时占 '+Math.round(realW/390*100)+'%）</div></div>'
-    +'<div class="cap-nums">'
-      +'<div><b>'+w+'</b><span>宽 px</span></div>'
-      +'<div><b>'+h+'</b><span>高 px</span></div>'
-      +'<div><b>'+u.scale.toFixed(2)+'×</b><span>缩放</span></div>'
-      +'<div><b>'+rows+'</b><span>列表行</span></div>'
+
+    /* ── 组 3：两颗胶囊 ── */
+    +'<div class="cap-sec">'
+      +'<div class="cap-sec-h"><span class="n">3</span><b>输入框旁边那两颗</b><em>太宽会把输入框顶到下一行</em></div>'
+      + segs('积分胶囊（显示余额那颗）',[7,8,9,10,11],(u2.pillFz||7),'capSetPill',
+             '就是显示「12.5K」那颗。<b>7 最小、10 是原来的大小、11 更大</b>。'
+             +'在聊天界面里<b>长按</b>它也能换档（点一下是打开面板）。')
+      + segs('占位小球（「聚合 · 待发」）',[10,9,8,7],(u2.dockH||7),'capSetDock',
+             '只在发第一条消息之前出现。<b>顶框的成因是宽度，不是高度</b>，所以这里调的是字号：'
+             +'7 最小、10 最大。')
+      +'<div class="cap-tip">这两颗是<b>两件东西</b>，可以同时出现，所以分开调、互不影响。</div>'
     +'</div>'
-    +'<div class="cap-note">面板锚在胶囊右下角、只会朝<b>左侧和下方</b>长，所以宽先占满能占的，再靠列表高度定总高。'
-      +'高过屏顶会被自动翻到胶囊下方（代码里已有），不用手动改。</div>'
-    +'<div class="cap-foot">'
-      +'<span class="cap-chip on" style="flex:1.2" onclick="window.capSave()">保存并应用</span>'
-      +'<span class="cap-chip" style="flex:1" onclick="window.capCopy()">复制配置</span>'
-      +'<span class="cap-chip" style="flex:.8" onclick="window.capReset()">重置</span>'
+
+    /* ── 组 4：保存 ── */
+    +'<div class="cap-sec">'
+      +'<div class="cap-sec-h"><span class="n">4</span><b>保存</b></div>'
+      +'<div class="cap-foot">'
+        +'<span class="cap-chip on" style="flex:1.4" onclick="window.capSave()">保存并应用</span>'
+        +'<span class="cap-chip" style="flex:1" onclick="window.capCopy()">复制配置</span>'
+        +'<span class="cap-chip" style="flex:.8" onclick="window.capReset()">重置</span>'
+      +'</div>'
+      +'<div class="cap-tip">「保存并应用」写回后端，聊天界面下次打开胶囊即生效。'
+        +'两颗胶囊的档位是<b>点了就存</b>，不用等这一下。</div>'
     +'</div>';
 }
+
+/**
+ * **所有派生值的唯一计算口径**。
+ *
+ * ⚠️ 为什么要有它（用户 2026-12-20：「它显示的也与它实际的不符」）：
+ * 旧版在三个地方各算一遍 —— 抽屉里的数字卡、预览框、顶部那句小字，
+ * 其中行数还是按 `bodyH / 26` 估的（面板早改成一整块滚动，根本没有「每行固定高」）。
+ * 现在三处都读这一个函数，改口径只改这里。
+ *
+ * ⚠️ 必须与客户端 `lib/client/jet-hub.js` 的 `wrapPopover` 里那段算法逐项对齐：
+ *   - 宽度：min(width × scale, maxvw% × 屏宽)
+ *   - 面板最高：min(max(240, 178 + bodyH), 62vh, 560)
+ * 屏宽取 390 只用于显示百分比（真实机型由浏览器自己算）。
+ */
+window.capSummary = function(){
+  var u = window.CAPUI;
+  var SCREEN = 390;
+  var scale = Math.min(1.25, Math.max(0.8, Number(u.scale)||1));
+  var width = Math.round((Number(u.width)||292) * scale);
+  var maxvw = Math.min(96, Math.max(60, Number(u.maxvw)||86));
+  var widthPx = Math.round(Math.min(width, SCREEN * maxvw / 100));
+  /* ⚠️ bodyH **不乘 scale**：`scale` 在客户端只作用于「宽」和「列表可视高」两个
+     内联变量，面板的 max-height 是「178 + bodyH」算的（见 jet-hub.js 的
+     `CAP_CHROME_EST` 那一段）。乘了会算出一个客户端根本不用的数 = 又一次
+     「显示与实际不符」。 */
+  var bodyH = Math.round(Math.min(200, Math.max(56, Number(u.bodyH)||96)));
+  var panelH = Math.round(Math.min(Math.max(240, 178 + bodyH), SCREEN * 0.62, 560));
+  /* 每行实际约 34px（.dim-jh-capRow 的上下 padding + 两行字）；只用于「约几行」的提示。 */
+  var listRows = Math.max(1, Math.round(bodyH / 34));
+  return {
+    widthPx: widthPx,
+    widthPct: Math.round(widthPx / SCREEN * 100),
+    panelH: panelH,
+    bodyH: bodyH,
+    listRows: listRows,
+    listH: bodyH
+  };
+};
 
 window.openCapSheet = function(){
   closeSheets();

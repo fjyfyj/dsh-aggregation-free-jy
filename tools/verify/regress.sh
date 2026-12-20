@@ -70,6 +70,15 @@ case "$canout" in *"✓"*) say "capsule-auto-notice.mjs（开关点了有提示�
 # 胶囊「刷新」必须同时刷折叠态数字（用户 2026-12-19 报障：面板刷新了、胶囊没变）。
 crfs=$(cd /tmp && timeout 60 node "$JY/tools/verify/capsule-refresh-sync.mjs" 2>&1 | tail -1)
 case "$crfs" in *"✓"*) say "capsule-refresh-sync.mjs（刷新同步胶囊数字）" "✓";; *) say "capsule-refresh-sync.mjs（刷新同步胶囊数字）" "✗ $crfs"; fail=1;; esac
+# 面板必须一整块滚动：分区各自限高会把一行字切成半行（用户 2026-12-20 报障）。
+cpsc=$(cd /tmp && timeout 60 node "$JY/tools/verify/capsule-panel-single-scroll.mjs" 2>&1 | tail -1)
+case "$cpsc" in *"✓"*) say "capsule-panel-single-scroll.mjs（面板整块滚动）" "✓";; *) say "capsule-panel-single-scroll.mjs（面板整块滚动）" "✗ $cpsc"; fail=1;; esac
+# 尺寸抽屉重排：分组卡片 + 派生值唯一口径（用户 2026-12-20「一眼望过去都是蒙蒙的」）。
+cpsl=$(cd /tmp && timeout 60 node "$JY/tools/verify/capsule-sheet-layout.mjs" 2>&1 | tail -1)
+case "$cpsl" in *"✓"*) say "capsule-sheet-layout.mjs（尺寸抽屉重排）" "✓";; *) say "capsule-sheet-layout.mjs（尺寸抽屉重排）" "✗ $cpsl"; fail=1;; esac
+# 余额查不到不得把整条链路打掉（用户 2026-12-20：锁屏后「当前没有可用候选」）。
+abud=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/aggregate-balance-unknown-downgrade.mjs 2>&1 | tail -1)
+case "$abud" in *"✓"*) say "aggregate-balance-unknown-downgrade.mjs（查不到降级放行）" "✓";; *) say "aggregate-balance-unknown-downgrade.mjs（查不到降级放行）" "✗ $abud"; fail=1;; esac
 # 死 CSS：STYLES 里不许再有「选择器中的类名在 JS 区零引用」的规则（1.7.71 已清零）。
 cssout=$(timeout 60 node "$JY/tools/verify/dead-css-rules.mjs" "$JY/lib/client/jet-hub.js" 2>&1 | tail -1)
 case "$cssout" in

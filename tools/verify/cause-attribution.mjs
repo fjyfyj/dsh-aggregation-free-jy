@@ -126,12 +126,15 @@ function registerDemo(id, credentialExpiry) {
     }
     assert.equal(await rejectedKindFor('exhausted'), 'no-balance',
         'exhausted 必须映射成 no-balance（确认用尽）—— 旧实现把它丢掉了');
-    assert.equal(await rejectedKindFor('unknown'), 'balance-unknown',
-        'unknown 必须映射成 balance-unknown');
+    /* ⚠️ 2026-12-20 起「查不到」改为**降级放行**（不再剔除），故 kind 变成
+       `balance-downgraded`（仍是「查不到」语义，只是处置从剔除改成排最后）。
+       见 `aggregate-adapter.js` 的 `EXPIRY_UNKNOWN_POLICY`。 */
+    assert.equal(await rejectedKindFor('unknown'), 'balance-downgraded',
+        'unknown 必须映射成 balance-downgraded（查不到 ⇒ 降级排最后）');
     assert.equal(await rejectedKindFor('no-account'), 'no-account',
         'no-account 必须映射成 no-account');
-    assert.equal(await rejectedKindFor(undefined), 'balance-unknown',
-        '拿不到归因时必须落 balance-unknown（查不到），不得默认成确认用尽');
+    assert.equal(await rejectedKindFor(undefined), 'balance-downgraded',
+        '拿不到归因时必须落 balance-downgraded（查不到），不得默认成确认用尽');
 }
 
 // ── 判据 3：标签表与面板文案一致 ────────────────────────────────────────────
@@ -142,6 +145,12 @@ function registerDemo(id, credentialExpiry) {
         'no-balance 标签不得再写「可能已用尽」（那是「查不到」的含糊说法）');
     assert.ok(ORDER_UNAVAILABLE_LABELS['balance-unknown']?.includes('查不到'),
         `balance-unknown 标签必须说「查不到」，实际：${ORDER_UNAVAILABLE_LABELS['balance-unknown']}`);
+    assert.ok(ORDER_UNAVAILABLE_LABELS['balance-downgraded']?.includes('查不到'),
+        `balance-downgraded 标签也必须说「查不到」，实际：${ORDER_UNAVAILABLE_LABELS['balance-downgraded']}`);
+    assert.ok(ORDER_UNAVAILABLE_LABELS['balance-downgraded']?.includes('降级'),
+        'balance-downgraded 必须说明「已降级」（用户得知道这轮是按猜的排的）');
+    assert.ok(!ORDER_UNAVAILABLE_LABELS['balance-downgraded']?.includes('用尽'),
+        'balance-downgraded 不得出现「用尽」（那是 no-balance 的语义）');
 
     const html = readFileSync(new URL('../../lib/ui/zhishu.html', import.meta.url), 'utf8');
     const noBal = /case 'no-balance': return '([^']+)'/.exec(html)?.[1] ?? '';

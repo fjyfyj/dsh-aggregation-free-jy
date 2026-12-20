@@ -74,7 +74,7 @@ A small capsule sits beside the input field showing the current provider's balan
 ## Install
 
 ```bash
-dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.14.tgz
+dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.15.tgz
 ```
 
 A **full restart of DSH** is required after installation — refreshing the page is

@@ -45,16 +45,16 @@ DSH（DeepSeek Harness）Cordis 插件。装上它，你的 DSH 就长出这些�
 
 ### 最新版本
 
-**[`dsh-aggregation-free-jy-2.5.14.tgz`](https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest)**
+**[`dsh-aggregation-free-jy-2.5.15.tgz`](https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest)**
 · 所有历史版本见 [Releases](https://github.com/fjyfyj/dsh-aggregation-free-jy/releases)
 （71 个版本，每个都挂 `.tgz`，可挑任意版本回退）。
 
 ```bash
 # 方式一：直接从 GitHub 装最新（推荐）
-dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.14.tgz
+dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.15.tgz
 
 # 方式二：下载 .tgz 后本地安装
-dsh plugin --profile web add ./dsh-aggregation-free-jy-2.5.14.tgz
+dsh plugin --profile web add ./dsh-aggregation-free-jy-2.5.15.tgz
 
 # 方式三：直接装仓库目录（改完重启生效）
 dsh plugin --profile web add github:fjyfyj/dsh-aggregation-free-jy
@@ -276,7 +276,8 @@ node tools/verify/gateway-body-budget.mjs
 | 2.5.4 | 代码审查修复 6 条：请求体上限、密钥不进 URL、失败路径走 logger、落盘节流、探针裁剪、重复 stop |
 | 2.5.12 | TRAE 对话身份对齐官方客户端（`X-Device-Id` 15 位数字、`X-Machine-Id` 64 位 hex），上游不再误判限流 |
 | 2.5.13 | 积分胶囊字号扩到 7–11（默认 7）；真测进度条去掉只留文字；面板白底控件全压平；字节 4011 改为同账号退避重试 3 次 + 冷却 60s→10s |
-| **2.5.14** | 排队等待默认 2 分钟 → **20 秒**；胶囊「刷新」同时刷折叠态数字（此前只刷全池列表，徽标缓存 120 秒不动）；介绍文档重写 |
+| 2.5.14 | 排队等待默认 2 分钟 → **20 秒**；胶囊「刷新」同时刷折叠态数字（此前只刷全池列表，徽标缓存 120 秒不动）；介绍文档重写 |
+| **2.5.15** | 面板改成一整块滚动（分区不再各自限高，缩放后不再切掉半行字）；尺寸抽屉按四组重排、派生值与实际生效值同口径；聚合链路「余额查不到」不再一票否决，改为降级排在最后 |
 
 完整记录见 [`CHANGELOG.md`](CHANGELOG.md)。
 

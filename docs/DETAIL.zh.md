@@ -65,7 +65,7 @@ JY First! 把这些琐事全部包圆，只留给你一个干净的对话框。
 ## 安装
 
 ```bash
-dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.14.tgz
+dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.15.tgz
 ```
 
 装完需要**完全重启 DSH**（不是刷新网页），后端改动才生效。

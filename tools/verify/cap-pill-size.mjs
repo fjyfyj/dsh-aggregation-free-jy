@@ -117,9 +117,12 @@ const strip = (src) => src
     const page = strip(html);
     assert.match(page, /pillFz:7\}/, 'CAP_DEF 的默认值要与后端一致（7）');
     assert.match(page, /window\.capSetPill = function/, '设置页也要能调真胶囊字号');
-    assert.match(page, /\[7,8,9,10,11\]\.map/, '设置页的档位要与客户端同一组');
+    /* 2026-12-20 抽屉重排：档位由 segs() 统一生成，列表与回调名作为实参传入。
+       断言改为「同一组档位 + 回调确实是 capSetPill」，语义不变。 */
+    assert.match(page, /segs\('积分胶囊（显示余额那颗）',\[7,8,9,10,11\]/,
+        '设置页的档位要与客户端同一组');
     assert.match(page, /pillFz:Math\.round\(u\.pillFz\|\|7\)/, '保存时要把 pillFz 一起带上');
-    assert.match(page, /capSetPill\('\+h\+'\)/, '档位按钮要能点');
+    assert.match(page, /'capSetPill'/, '档位按钮要真的调 capSetPill');
 }
 
 console.log('cap-pill-size ✓ pillFz 7–11 / 不写死高度 / 点击开面板、长按换档 / 失败回滚 / 与 dockH 分开');
