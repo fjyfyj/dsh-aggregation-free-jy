@@ -298,4 +298,12 @@ github:fjyfyj/dsh-aggregation-free-jy#v2.5.15
 
 ---
 
+## 🔗 仓库地址
+
+**https://github.com/fjyfyj/dsh-aggregation-free-jy**
+
+安装、反馈、提需求都在这儿。点个 Star 就更好了 🐟
+
+---
+
 > **版本**：v2.5.15 | **作者**：fjyfyj | **平台**：DSH Go（Android）为主，其他平台欢迎尝试

@@ -196,3 +196,9 @@ registered by you, under each provider's own terms of service. The plugin does n
 any human verification, does not fake validation results, and does not register accounts on
 your behalf. Any risk arising from its use is yours to bear; if a provider explicitly
 prohibits this kind of automation, stop using that provider.
+
+---
+
+## 🔗 Repository
+
+**https://github.com/fjyfyj/dsh-aggregation-free-jy**
