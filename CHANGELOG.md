@@ -1,5 +1,17 @@
 # 变更记录
 
+## 2.5.16 — 2026-12-20
+
+**插件详情页卡片新增「检查更新 / 一键更新」。**
+
+参考 dsh-xdpool 的 update-check / update-install 实现：
+
+- **检查更新**：匿名请求 GitHub `releases/latest`，与 `package.json` 的 version 比对，结果缓存 10 分钟；卡片打开时自动查一次，也可点「检查更新」强制重查。
+- **一键更新**：发现新版本时卡片上出现「一键更新」按钮 → 后台定位 profile 目录 → 备份 `package.json` / `pnpm-lock.yaml` → 把本插件依赖 spec 改成 `github:fjyfyj/dsh-aggregation-free-jy#v<latest>` → 跑 `pnpm install` → 失败自动回滚。
+- **重启提示**：更新成功后提示「完全重启 DSH 后生效」（插件无法自己重启宿主进程）。
+- 新增 `lib/update-check.js`，RPC 新增 `update.check` / `update.install`；新闸门 `tools/verify/update-check.mjs`。
+- 顺手压缩 `docs/screen*.jpg`（880K → 396K），包体积回到闸门阈值以内。
+
 ## 2.5.15 — 2026-12-20
 
 **面板改成一整块滚动；尺寸抽屉按四组重排且显示与实际一致；聚合链路「余额查不到」不再一票否决。**
