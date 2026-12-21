@@ -95,3 +95,30 @@ const found2 = findProfileDir({ env: { DSH_HOME: fakeHome }, home: fakeHome });
 assert.equal(found2, prof);
 
 console.log('✓ update-check：semver / 检查 / 一键更新 / 回滚 / profile 定位 全过');
+
+// ⑦ 并发保护：两次 installUpdate 同时进来，只能真装一次（2026-12-21 排查发现）
+{
+    const { mkdtempSync: mk, writeFileSync: wf } = await import('node:fs');
+    const { join: j } = await import('node:path');
+    const { tmpdir: td } = await import('node:os');
+    const d3 = mk(join(td(), 'jy-update-race-'));
+    wf(join(d3, 'package.json'), JSON.stringify({ name: 'p', dependencies: { 'dsh-aggregation-free-jy': 'file:/x' } }));
+    let spawns = 0;
+    const slowSpawn = () => {
+        spawns += 1;
+        const child = new EventEmitter();
+        child.stdout = new EventEmitter();
+        child.stderr = new EventEmitter();
+        child.kill = () => {};
+        setTimeout(() => child.emit('close', 0), 30);
+        return child;
+    };
+    const [a, b] = await Promise.all([
+        installUpdate({ fetchImpl: okFetch, profileDir: d3, spawnImpl: slowSpawn, timeoutMs: 5000 }),
+        installUpdate({ fetchImpl: okFetch, profileDir: d3, spawnImpl: slowSpawn, timeoutMs: 5000 }),
+    ]);
+    assert.equal(spawns, 1, '并发调用只能跑一次 pnpm');
+    assert.deepEqual(a, b, '并发调用应共用同一个结果');
+}
+
+console.log('✓ update-check 并发保护：同一时刻只允许一次安装');
