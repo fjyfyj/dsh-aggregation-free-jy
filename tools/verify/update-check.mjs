@@ -146,3 +146,13 @@ console.log('✓ update-check 并发保护：同一时刻只允许一次安装')
 }
 
 console.log('✓ update-check 备份清理：只留最近 3 份');
+// ⑨ 非 semver tag 必须被拒绝（2026-12-21 三轮排查：否则出现无从安装的「新版本」）
+{
+    const weird = async () => ({ ok: true, json: async () => ({ tag_name: 'nightly-build' }) });
+    const r = await checkForUpdate({ force: true, fetchImpl: weird, now: () => 3_000_000 });
+    assert.equal(r.newer, false);
+    assert.match(r.error ?? '', /不是版本号/);
+}
+
+console.log('✓ update-check 非 semver tag：拒绝而不是当成新版本');
+

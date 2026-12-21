@@ -436,6 +436,9 @@ case "$tci" in *✓*) say "trae-chat-identity.mjs（TRAE 对话身份）" "✓";
 # TRAE 4011 同账号退避重试 + 冷却收紧（2026-12-19 用户报障「时通时不通」）。
 trr=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 90 node dsh-providers-jy/tools/verify/trae-4011-retry.mjs 2>&1 | tail -1)
 case "$trr" in *✓*) say "trae-4011-retry.mjs（4011 退避重试）" "✓";; *) say "trae-4011-retry.mjs（4011 退避重试）" "✗ $trr"; fail=1;; esac
+# import 副作用守卫（2026-12-21 三轮排查实锤事故：import 迁移脚本直接改了用户数据）。
+ims=$(cd "$HARNESS" && timeout 120 node dsh-providers-jy/tools/verify/import-has-no-side-effects.mjs 2>&1 | tail -1)
+case "$ims" in *✓*) say "import-has-no-side-effects.mjs（import 不写盘）" "✓";; *) say "import-has-no-side-effects.mjs（import 不写盘）" "✗ $ims"; fail=1;; esac
 # 检查更新 + 一键更新（2026-12-20 用户要求，参考 dsh-xdpool）。
 upd=$(cd "$JY" && timeout 60 node tools/verify/update-check.mjs 2>&1 | tail -1)
 case "$upd" in *✓*) say "update-check.mjs（检查更新/一键更新）" "✓";; *) say "update-check.mjs（检查更新/一键更新）" "✗ $upd"; fail=1;; esac
