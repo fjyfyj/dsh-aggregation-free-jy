@@ -1829,8 +1829,24 @@ html,body{height:100%;overflow:hidden}
 <div class="toast" id="toast"></div>
 <!-- 账号添加结果：持久通知，直到用户手动关闭；刷新/返回页面仍保留。 -->
 <div class="account-notice" id="accountNotice" role="status" aria-live="polite"></div>
-
 <script>
+/**
+ * 全局 HTML 转义（2026-12-21 三轮排查补）。
+ *
+ * ⚠️ 为什么需要：这份页面里有 **两个** 局部 `esc()`，都在各自的 IIFE 里，
+ *   而 `window.openChannelDetail` 等早期渲染函数在**另一个**作用域 ——
+ *   那些地方拼昵称/上游错误文案时是直接串进 innerHTML 的。
+ *   昵称来自上游（用户在渠道侧自己起的名字），上游报错文案也来自上游 ⇒ 属外部输入，
+ *   必须转义后再拼。
+ * ⚠️ **必须定义在第一个 script 块内、且早于其它块**：后面几个块的 IIFE 在解析时就
+ *   `var esc = window.__esc;` 取值，若本定义晚于它们，拿到的就是 `undefined`。
+ */
+window.__esc = window.__esc || function (value) {
+  return String(value === undefined || value === null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+};
+
 function toast(msg){
   var t=document.getElementById('toast');
   t.textContent=msg;t.classList.add('show');
@@ -3270,13 +3286,13 @@ window.openChannelDetail=function(){
     var cls=a.st==='ok'?'ok':(a.st==='err'?'bad':(a.st==='warn'?'warn':'off'));
     var txt=a.st==='ok'?'成功':(a.st==='err'?'错误':(a.st==='warn'?'跳过':'未登录'));
     h+='<div class="chd-row"><span class="ava" style="width:20px;height:20px;font-size:10px;background:'+c.g+'">'
-      +(list.indexOf(a)+1)+'</span><span class="nm">'+a.name+'</span>'
+      +(list.indexOf(a)+1)+'</span><span class="nm">'+window.__esc(a.name)+'</span>'
       +'<span class="st '+cls+'">'+txt+'</span>'
       +'<span class="vl">'+((a.clm)?'+'+fmtPts(a.clm):'—')+'</span></div>';
     if(a.st==='err'){
       h+='<div class="chd-row" style="padding-top:0"><span class="nm" style="color:var(--bad);font-size:10px;white-space:normal;line-height:1.45">'
-        +((a.reason&&(a.reason.msg||''))||'不可用')+' · '+((a.reason&&a.reason.code)||'UNKNOWN')
-        +((a.reason&&a.reason.at)?(' · '+a.reason.at):'')+'</span></div>';
+        +window.__esc((a.reason&&(a.reason.msg||''))||'不可用')+' · '+window.__esc((a.reason&&a.reason.code)||'UNKNOWN')
+        +((a.reason&&a.reason.at)?(' · '+window.__esc(a.reason.at)):'')+'</span></div>';
     }
   });
   if(!list.length){
@@ -5324,7 +5340,9 @@ if(CHANNELS.length){
    ============================================================ */
 (function(){
   function fm(v){var n=Number(v);return isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:0}):'0';}
-  function esc(s){return String(s).replace(/[<>&]/g,function(m){return {'<':'&lt;','>':'&gt;','&':'&amp;'}[m];});}
+  /* 统一到全局 `window.__esc`（2026-12-21 三轮排查）：原来这里另有一份，
+     转义集合还比全局的少收引号 —— 同一页三种转义口径，迟早腐坏一套。 */
+  var esc = window.__esc;
   var TONE={ok:['成功','ok'],already:['已签到','skip'],inactive:['无可领','skip'],failed:['失败','bad']};
 
   /* 日期键由 __claimCtx 给（那里才有 days）；不给就退回本机今天。 */
@@ -10266,7 +10284,7 @@ document.addEventListener('DOMContentLoaded', function(){
       return html;
     }).join('');
   }
-  function esc(s){ return String(s).replace(/[&<>]/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[m];}); }
+  var esc = window.__esc;   /* 同上：统一口径 */
 
   function runOne(c){
     var t0=Date.now();
