@@ -122,3 +122,27 @@ console.log('✓ update-check：semver / 检查 / 一键更新 / 回滚 / profil
 }
 
 console.log('✓ update-check 并发保护：同一时刻只允许一次安装');
+
+// ⑧ 备份只留最近 3 份（2026-12-21 二轮排查：每次更新都留一份，从不清理）
+{
+    const { mkdtempSync: mk, writeFileSync: wf, readdirSync: rd } = await import('node:fs');
+    const { join: j } = await import('node:path');
+    const { tmpdir: td } = await import('node:os');
+    const d4 = mk(j(td(), 'jy-update-bak-'));
+    wf(j(d4, 'package.json'), JSON.stringify({ name: 'p', dependencies: { 'dsh-aggregation-free-jy': 'file:/x' } }));
+    const spawnOk2 = () => {
+        const child = new EventEmitter();
+        child.stdout = new EventEmitter();
+        child.stderr = new EventEmitter();
+        child.kill = () => {};
+        setImmediate(() => child.emit('close', 0));
+        return child;
+    };
+    for (let i = 0; i < 6; i += 1) {
+        await installUpdate({ fetchImpl: okFetch, profileDir: d4, spawnImpl: spawnOk2, timeoutMs: 5000 });
+    }
+    const baks = rd(d4).filter((n) => n.startsWith('package.json.bak-update-'));
+    assert.ok(baks.length <= 3, `备份应只留 3 份，实际 ${String(baks.length)} 份`);
+}
+
+console.log('✓ update-check 备份清理：只留最近 3 份');
