@@ -3399,11 +3399,17 @@ function renderModelMgr(){
   list.forEach(function(m){
     var isOff=mmTab==='off';
     var nm=(c.modelNames && c.modelNames[m]) || m;
-    h+='<div class="mm-row'+(isOff?' off':'')+'"><span class="mid">'+nm
-      +(nm!==m?'<span style="display:block;color:var(--txt-3);font-size:10px">'+m+'</span>':'')+'</span>'
+    /* ⚠️ 模型名 / 展示名都来自上游目录（外部输入）：
+       ① HTML 上下文要 `__esc`；
+       ② `onclick` 里的是**JS 字符串字面量**上下文，HTML 转义管不住它
+          （`&#39;` 在属性里会被浏览器解码回引号）⇒ 必须走 `JSON.stringify` 并再转义 `"`。 */
+    var nmEsc=window.__esc(nm), mEsc=window.__esc(m);
+    var mJs=window.__esc(JSON.stringify(String(m)));
+    h+='<div class="mm-row'+(isOff?' off':'')+'"><span class="mid">'+nmEsc
+      +(nm!==m?'<span style="display:block;color:var(--txt-3);font-size:10px">'+mEsc+'</span>':'')+'</span>'
       +'<span class="mtag'+(isOff?' off':'')+'">'+(isOff?'已关闭':'已开启')+'</span>'
-      +'<span class="mm-tg" onclick="event.stopPropagation();window.mmParams(\''+m+'\')" title="上下文窗口 / 输出上限">参数</span>'
-      +'<span class="mm-tg'+(isOff?' cls':'')+'" onclick="window.toggleModel(\''+m+'\')">'+(isOff?'开启':'关闭')+'</span></div>';
+      +'<span class="mm-tg" onclick="event.stopPropagation();window.mmParams('+mJs+')" title="上下文窗口 / 输出上限">参数</span>'
+      +'<span class="mm-tg'+(isOff?' cls':'')+'" onclick="window.toggleModel('+mJs+')">'+(isOff?'开启':'关闭')+'</span></div>';
   });
   h+='</div>';
   /* 一键全关 / 一键全开：走真实接口（PATCH /channels/:id/models/:model 逐个落库） */
@@ -3439,12 +3445,13 @@ function renderModelMgr(){
       var e=mmEnabled(x); if(!e.length) return;
       var t=document.createElement('div');
       t.className='sec-d'; t.style.margin='8px 0 4px';
-      t.style.color='var(--txt-2)'; t.innerHTML='<b style="font-weight:700">'+x.name+'</b> · '+e.length;
+      /* 渠道名来自配置（用户可在渠道侧改名）⇒ 外部输入，必须转义 */
+      t.style.color='var(--txt-2)'; t.innerHTML='<b style="font-weight:700">'+window.__esc(x.name)+'</b> · '+e.length;
       listBox.appendChild(t);
       var w=document.createElement('div'); w.className='mm-list';
       e.forEach(function(m){
         var r=document.createElement('div'); r.className='mm-row';
-        r.innerHTML='<span class="mid">'+m+'</span>';
+        r.innerHTML='<span class="mid">'+window.__esc(m)+'</span>';
         w.appendChild(r);
       });
       listBox.appendChild(w);
@@ -4250,7 +4257,9 @@ function accCard(i, a, c, n, realIdx, canMove){
     ? '<span class="badge idle" title="余额偏低但不为零：'
       + '长上下文任务可能因额度不足失败，短任务仍可用（不影响选号逻辑）">余额低</span>'
     : '';
-  var badge=(a.st==='ok'?'':'<span class="badge '+m[0]+'" title="'+badgeTitle+'">'+warnLabel+'</span>')
+  /* ⚠️ `badgeTitle` 里含**模型 ID**（来自上游目录）⇒ 属性上下文同样要转义，
+     否则一个带引号的模型名就能提前闭合 title 属性并注入新属性。 */
+  var badge=(a.st==='ok'?'':'<span class="badge '+m[0]+'" title="'+window.__esc(badgeTitle)+'">'+warnLabel+'</span>')
     +lowBalanceBadge
     +(a.bench?'<span class="badge idle" title="临时移出选号">移出</span>':'');
   var cls=a.st==='off'?' disabled':(a.st==='warn'?' limited':(a.st==='err'?' err':''));
@@ -5817,8 +5826,12 @@ if(CHANNELS.length){
           /* ⚠️「参数」入口（用户 2026-11-29 要求）：链路成员**就地**可改上下文 / 输出上限，
              不必先记住它属于哪个渠道再滚到总览页去找；已关闭的渠道在总览页根本不列，
              只有这个入口能改到。打开的是**同一个**对话框（同一份覆盖表），两处互通。 */
+          /* ⚠️ `st.ch` / `st.m` 都来自渠道配置与上游目录（外部输入）。原来的
+             `replace(/'/g, ...)` 只处理单引号：双引号仍能闭合 onclick 属性，
+             反斜杠还能把转义吃掉。⇒ 一律走 `JSON.stringify` + HTML 转义。 */
           +'<span class="rt-x rt-param" title="模型参数" '
-            +'onclick="event.stopPropagation();window.mmParamsFor(\''+st.ch+'\',\''+String(st.m).replace(/'/g,"\\'")+'\')">'
+            +'onclick="event.stopPropagation();window.mmParamsFor('
+              +window.__esc(JSON.stringify(String(st.ch)))+','+window.__esc(JSON.stringify(String(st.m)))+')">'
             +'<span class="material-icons">tune</span></span>'
           +'<span class="rt-x" onclick="event.stopPropagation();window.delStep('+ci+','+si+')">'
             +'<span class="material-icons">close</span></span>'

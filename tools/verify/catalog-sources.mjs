@@ -119,6 +119,15 @@ assert.match(html, /throttled/, '界面要处理节流返回');
     if (!nodes.has(id)) nodes.set(id, { id, style: {}, innerHTML: '', textContent: '', value: '' });
     return nodes.get(id);
   };
+  /**
+   * ⚠️ 沙箱必须先把页面第一个 script 块里定义的**全局转义函数**装进去
+   * （2026-12-21 三轮排查）：本闸门只切「模型抽屉」那一段执行，而真实页面里
+   * `window.__esc` 由**更早的块**定义。不装它 ⇒ 切片执行时 `window.__esc` 不存在
+   * ⇒ 渲染抛 `window.__esc is not a function`，红的是一个**假缺陷**。
+   * ⇒ 从同一个 HTML 里抽出真实定义注入，保持「一份实现」而沙箱环境与页面一致。
+   */
+  const escDef = html.match(/window\.__esc = window\.__esc \|\| function[\s\S]*?\n\};/u);
+  assert.ok(escDef !== null, '页面里必须定义 window.__esc');
   const ctx = vm.createContext({
     window: {},
     document: { getElementById: node, querySelectorAll: () => [], querySelector: () => null },
@@ -126,6 +135,8 @@ assert.match(html, /throttled/, '界面要处理节流返回');
     toast() {},
     console,
   });
+  vm.runInContext(escDef[0], ctx);
+  assert.equal(typeof ctx.window.__esc, 'function', '沙箱里 __esc 必须可用');
   vm.runInContext(block, ctx);
 
   const makeChannel = (catalog) => ({
