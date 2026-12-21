@@ -1,5 +1,64 @@
 # 变更记录
 
+## 2.5.17 — 2026-12-21
+
+**三轮全面排查：修 9 处真实缺陷（含 1 处高危），新增 3 条回归闸门。**
+
+### 高危
+
+- **`migrate-ofm-accounts.js` import 即执行**：该脚本原先裸调 `main()`，
+  任何人 `import` 它都会立刻对真实用户数据跑一次 OFM 账号迁移。
+  实测发生：给当前账号池写进 12 个迁移账号、并改写 `.credentials.yaml`
+  （靠脚本自留的 `.bak-迁移前-*` 才逐字节恢复）。
+  ⇒ 加 main 守卫，只有 `node lib/migrate-ofm-accounts.js` 直接运行才执行。
+  ⇒ 新增闸门 `tools/verify/import-has-no-side-effects.mjs`：在一次性 `DSH_HOME`
+  下 import 全部模块，前后比对文件指纹，任何写盘立刻红。
+
+### 安全
+
+- **UI 三处未转义的外部输入**（模型 ID / 账号昵称 / 上游错误文案直接拼 `innerHTML`）。
+  新增全局 `window.__esc`；顺带把页面里三份转义实现统一成一份
+  （原来两处局部 `esc` 的转义集合都不含引号）。
+- **`onclick` 里的 JS 字符串上下文**：链路成员的「参数」入口原来只用
+  `replace(/'/g, ...)`，双引号仍能闭合属性、反斜杠能吃掉转义 ⇒ 改走
+  `JSON.stringify` + HTML 转义。
+- 新增闸门 `tools/verify/ui-escape-audit.mjs`。
+
+### 数据一致性 / 并发
+
+- **固定临时文件名 ×2**（`points-ledger.js` / `capability-probe.js`）：多 profile 并发写
+  会互相覆盖，落盘可能是别人的半截数据 ⇒ 改为 `<path>.<pid>.<uuid>.tmp` + 原子 rename
+  （与 `records-ledger` / `jet-hub-store` 的既有写法对齐）。
+- **一键更新并发无互斥**：`update.install` 是公开 RPC，两个页面同时点会各备份、
+  各改 `package.json`、各跑一次 pnpm ⇒ 加进程内互斥。
+- **更新备份无限累积**：每次更新在 profile 里留一份 `.bak-update-*`，从不清理
+  ⇒ 只保留最近 3 份。
+- **非 semver tag 被当成新版本**（如 `nightly-build`）⇒ 生成无法安装的更新提示。
+  已改为校验失败即报错。
+
+### 可见性（台账 P4 / P6）
+
+- **档位降级完全静默**：界面选 high、实际发的是上游默认，哪里都看不出来
+  ⇒ 三个降级分支各加一条日志，**下发行为不变**。
+- **模型名后缀误导**：`· toter` 会被读成「这次用了 toter」，实际只是首选
+  ⇒ 改为 `· 首选 toter`。
+
+### 其他
+
+- 3 处 `catch {}` 改为留痕（`autoclaw-oauth.js`）。
+- README 模型数「551」改为「500+」（实测网关 242 条、健康接口 174，随上游变动）。
+- `CHANGELOG.md` 移出发布包（417KB，占包体积约 9%，无任何代码/闸门读它）。
+  ⚠️ `tools/pack.sh` 是手写 tar，不走 `files` 白名单 ⇒ 必须显式 `--exclude`。
+- 删除 6 个无对应源码的 devDependencies（`vitest` / `typescript` / `esbuild` /
+  `tsx` / `cross-env` / `@types/node`：仓库里没有 tsconfig、没有测试文件、
+  没有 test 脚本，这些名字只出现在注释里）。
+
+### 说明
+
+`delay`（4 处）与 `cookieOf` / `cookieFrom`（各 2 处）经核查**实现并不等价**
+（有的带 signal 中止、有的允许注入 sleep、有的有 `Math.max(0, ms)` 保护；
+cookie 解析各自调用本模块的 normalize），故**未合并**。
+
 ## 2.5.16 — 2026-12-20
 
 **插件详情页卡片新增「检查更新 / 一键更新」。**

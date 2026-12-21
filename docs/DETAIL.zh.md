@@ -91,13 +91,13 @@
 ## 安装
 
 ```bash
-dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.16.tgz
+dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.17.tgz
 ```
 
 或者更省事：直接把仓库地址丢给 DSH ——
 
 ```
-github:fjyfyj/dsh-aggregation-free-jy#v2.5.16
+github:fjyfyj/dsh-aggregation-free-jy#v2.5.17
 ```
 
 装完需要**完全重启 DSH**（不是刷新网页），后端改动才生效。
