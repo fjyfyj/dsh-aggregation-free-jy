@@ -28,11 +28,16 @@ mkdir -p "$OUT_DIR"
 #   ⚠️ docs **必须进包**（2026-12-17）：locale 的 `meta.detail` 指向
 #      `docs/DETAIL.zh.md` / `docs/DETAIL.md`，打包时排除 docs 会让插件详情页
 #      直接报「详细声明无效」（detail 文件不存在）。docs 共 84KB，可接受。
+#   ⚠️ `CHANGELOG.md`（2026-12-21）：417KB 变更记录，占包体积约 9%，与插件运行
+#      毫无关系（没有任何代码/闸门读它；它在 GitHub 上照样能看）。
+#      `package.json` 的 files 白名单已经不含它 —— 但本脚本是**手写 tar**，
+#      不走 npm 白名单，所以这里必须显式 --exclude 才真的不进包。
 tar -czf "$OUT" \
     --exclude='node_modules' \
     --exclude='.git' \
     --exclude='*.tgz' \
     --exclude='tools' \
+    --exclude='CHANGELOG.md' \
     --exclude='.DS_Store' \
     -C "$(dirname "$REPO")" "$(basename "$REPO")" \
     --transform "s,^$(basename "$REPO"),package,"
