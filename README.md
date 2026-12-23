@@ -95,7 +95,7 @@
 **复制下面这行地址：**
 
 ```
-github:fjyfyj/dsh-aggregation-free-jy#v2.5.17
+github:fjyfyj/dsh-aggregation-free-jy#v2.5.18
 ```
 
 然后按以下步骤操作：
@@ -306,4 +306,4 @@ github:fjyfyj/dsh-aggregation-free-jy#v2.5.17
 
 ---
 
-> **版本**：v2.5.17 | **作者**：fjyfyj | **平台**：DSH Go（Android）为主，其他平台欢迎尝试
+> **版本**：v2.5.18 | **作者**：fjyfyj | **平台**：DSH Go（Android）为主，其他平台欢迎尝试

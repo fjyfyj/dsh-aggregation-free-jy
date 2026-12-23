@@ -886,6 +886,14 @@ html.sheet-open,html.sheet-open body{overflow:hidden!important;overscroll-behavi
 .cfm-btns{display:flex;gap:9px;margin-top:15px}
 /* 改名弹层：蓝色主题（不是删除，别用红） */
 .cfm.rn .cfm-ic{color:var(--acc);background:rgba(76,141,255,.12);border-color:rgba(76,141,255,.32)}
+/* 新版本提示弹窗（2026-12-24 用户要求：打开插件时提示，支持「今日不再提醒」+「已知晓」） */
+.cfm.upd .cfm-ic{color:var(--acc);background:rgba(76,141,255,.12);border-color:rgba(76,141,255,.32)}
+.cfm.upd .cfm-card b{font-size:15px}
+.cfm.upd .cfm-card p{text-align:center}
+.upd-today{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:12px;
+  font-size:12px;color:var(--txt-2);cursor:pointer;user-select:none}
+.upd-today input{margin:0;width:14px;height:14px;accent-color:var(--acc)}
+.cfm.upd .cfm-b.primary{background:linear-gradient(135deg,var(--acc),var(--acc-2));color:#fff;border-color:transparent}
 .cfm.rn #rnYes{background:linear-gradient(135deg,var(--acc),var(--acc-2));color:#fff;
   border-color:transparent;font-weight:700}
 .cfm.rn #rnInput:focus{border-color:rgba(76,141,255,.55);background:rgba(76,141,255,.08)}
@@ -1666,6 +1674,21 @@ html,body{height:100%;overflow:hidden}
     <div class="cfm-btns">
       <div class="cfm-b" id="cfmNo">取消</div>
       <div class="cfm-b danger" id="cfmYes">删除</div>
+    </div>
+  </div>
+</div>
+
+<!-- 新版本提示弹窗 -->
+<div class="cfm upd" id="updModal">
+  <div class="cfm-card">
+    <div class="cfm-ic"><span class="material-icons">system_update</span></div>
+    <b id="updTitle">发现新版本</b>
+    <p id="updSub"></p>
+    <label class="upd-today" for="updTodayNoMore">
+      <input type="checkbox" id="updTodayNoMore"> 今日不再提醒
+    </label>
+    <div class="cfm-btns">
+      <div class="cfm-b primary" id="updAck">已知晓</div>
     </div>
   </div>
 </div>
@@ -10802,6 +10825,78 @@ document.addEventListener('DOMContentLoaded', function(){
       window.uiLoading();
       window.bootLive();
     });
+  });
+})();
+</script>
+
+<script>
+/* 打开插件时检查新版本并弹提示（2026-12-24 用户要求）。
+
+   规则（按用户原话实现）：
+   - 有新版本时弹窗：提示可前往「DSH 插件 → 管理本插件组件与介绍」处更新；
+   - 「今日不再提醒」勾选后点「已知晓」⇒ 今天内再打开不再弹（按本地日期记）；
+   - 只点「已知晓」（未勾）⇒ 本次关掉，下次打开仍会提醒；
+   - 检查失败 / 无新版本 ⇒ 静默不弹，绝不挡正常使用。 */
+(function(){
+  var KEY = 'fjy.updateNoticeMute.v1';
+  var box = document.getElementById('updModal');
+  var titleEl = document.getElementById('updTitle');
+  var subEl = document.getElementById('updSub');
+  var chk = document.getElementById('updTodayNoMore');
+  var ack = document.getElementById('updAck');
+  if(!box || !titleEl || !subEl || !chk || !ack) return;
+
+  function localDay(){
+    var d = new Date();
+    var m = String(d.getMonth() + 1); if(m.length < 2) m = '0' + m;
+    var day = String(d.getDate()); if(day.length < 2) day = '0' + day;
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+  function readMute(){
+    try{ return JSON.parse(localStorage.getItem(KEY) || 'null'); }catch(e){ return null; }
+  }
+  function writeMute(dateStr){
+    try{ localStorage.setItem(KEY, JSON.stringify({ date: dateStr })); }catch(e){}
+  }
+  function isMutedToday(){
+    var m = readMute();
+    return !!(m && m.date === localDay());
+  }
+  function close(){
+    box.classList.remove('show');
+  }
+  ack.addEventListener('click', function(){
+    if(chk.checked) writeMute(localDay());
+    close();
+  });
+  box.addEventListener('click', function(e){
+    if(e.target === box){
+      /* 点遮罩只关本次，不当作「今日不再提醒」 */
+      close();
+    }
+  });
+
+  window.checkUpdateOnOpen = function(force){
+    if(!force && isMutedToday()) return Promise.resolve(false);
+    if(!window.dshCall || !window.API_LIVE || !window.API_LIVE()) return Promise.resolve(false);
+    return window.dshCall('/update/check' + (force ? '?force=1' : ''), { timeout: 12000 })
+      .then(function(d){
+        if(!d || d.newer !== true || !d.latest) return false;
+        titleEl.textContent = '发现新版本 v' + d.latest;
+        subEl.textContent = '当前版本 v' + (d.current || '?') + '，最新版本 v' + d.latest + '。'
+          + '可前往 DSH 插件的「管理本插件组件与介绍」处更新本插件。';
+        chk.checked = false;
+        box.classList.add('show');
+        return true;
+      })
+      .catch(function(){ return false; });
+  };
+
+  /* 页面打开后延迟 1.2 秒再查：让首屏骨架先出来，弹窗不抢首屏渲染。 */
+  window.addEventListener('load', function(){
+    setTimeout(function(){
+      try{ window.checkUpdateOnOpen(false); }catch(e){}
+    }, 1200);
   });
 })();
 </script>
