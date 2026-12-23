@@ -19,10 +19,20 @@ const client = readFileSync(new URL('../../lib/client/jet-hub.js', import.meta.u
   // 新写法：标题只放 label，模型名走独立元素
   assert.match(client, /className: "dim-jh-capTitle" \}, label\)/,
     '渠道名单独占标题，不再拼接');
-  assert.match(client, /className: "dim-jh-capModel" \}, modelId\)/,
-    '模型名要用独立元素 dim-jh-capModel');
-  // 空 modelId 不渲染空元素（否则白吃一行高度）
-  assert.match(client, /typeof modelId === "string" && modelId !== ""/, '空模型名不渲染');
+  /* ⚠️ 2026-12-23 起，这里显示的**优先是链路名**（`resolvedModelName`），
+     其次才是模型 id —— 聚合模型的 id 是 `combo:xxx` 内部标识，对用户没意义
+     （用户报障原话：「使用链路时胶囊面板……只显示 combo:1」）。
+     断言随之改为「独立元素 + 优先链路名」，两条语义都守住。 */
+  assert.match(client, /className: "dim-jh-capModel" \}, resolvedModelName \?\? modelId\)/,
+    '模型名要用独立元素 dim-jh-capModel，且优先显示链路名');
+  // 空值不渲染空元素（否则白吃一行高度）
+  assert.match(client, /typeof \(resolvedModelName \?\? modelId\) === "string"/, '空模型名不渲染');
+  // 链路名必须由后端 activeProvider 端点带回（否则永远是 undefined，等于没做）
+  const rpc = readFileSync(new URL('../../lib/jet-hub-rpc.js', import.meta.url), 'utf8');
+  // 「有这条链路名」与「真的回传它」两处都要在（分段匹配，避免跨行正则依赖排版）
+  assert.ok(/case 'aggregate\.activeProvider'/u.test(rpc), '要有 activeProvider 端点');
+  assert.ok(/comboStore\.load\(\)/u.test(rpc), '要读链路表取显示名');
+  assert.ok(/modelName/u.test(rpc), '要把链路名回传给客户端');
 }
 
 // ── 2) 样式契约：标题不再省略号；模型名可换行且绝不 ellipsis ────────────────

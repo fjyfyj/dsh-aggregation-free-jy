@@ -5777,8 +5777,14 @@ if(CHANNELS.length){
       h+='<div class="rt-card'+(r.on?'':' off')+'"><div class="rt-h" '
         +'onclick="window.rtFold('+(ci)+')" style="cursor:pointer">'
         +'<div class="rt-n"><b>'+r.name+'</b>'
-        +'<span>'+r.steps.length+' 步 · 命中 '
-          +(hit?hit.name+' · '+r.steps[0].m:'—')+'</span></div>'
+        /* ⚠️ 副标题写的是**首选**（第一步），不是「实际跑的那一步」——
+           2026-12-23 用户提问「11 步 · 命中 Qoder (中国版) · dfmodel 这又是啥意思？」
+           说明旧文案「命中」会被读成「本轮真正打到了它」，而它其实是**首选**：
+           真正命中哪家由本轮派发决定，失败会按顺序往后切。
+           同时模型显示改用**展示名**（`dfmodel` 是 Qoder 的原始模型 id，
+           对用户无意义；卡片下面的步骤行本来就用的是展示名，两处应一致）。 */
+        +'<span>'+r.steps.length+' 步 · 首选 '
+          +(hit?window.__esc(hit.name)+' · '+window.__esc((hit.modelNames&&hit.modelNames[r.steps[0].m])||r.steps[0].m):'—')+'</span></div>'
         /* ⚠️ 标题行**只留**：名称 + 删除 + 开关 + 箭头。
            排序切换放到展开后（下面按钮区）—— 标题行塞太多东西时，
            手机窄屏会把最右边的开关挤出可视区，点不到（用户 2026-11-21 报障
@@ -7220,7 +7226,7 @@ if(CHANNELS.length){
     var hit=r.steps.length?chOf(r.steps[0].ch):null;
     window.askConfirm('删除整条链路？',
       '「'+r.name+'」含 '+r.steps.length+' 个模型步骤'
-      +(hit?'（从 '+hit.name+' · '+r.steps[0].m+' 起）':'')
+      +(hit?'（从 '+window.__esc(hit.name)+' · '+window.__esc((hit.modelNames&&hit.modelNames[r.steps[0].m])||r.steps[0].m)+' 起）':'')
       +'，删除后这条链路的顺序配置会一起消失，不能撤销。',
       function(){
         var rid=r.id;
