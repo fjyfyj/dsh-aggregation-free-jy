@@ -1,5 +1,30 @@
 # 变更记录
 
+## 2.5.19 — 2026-12-24
+
+### 重要修复（2.5.19 崩溃事故）
+
+- **修复 2.5.19 公告定时器里误写 `bridge`（`apply` 中无此变量，实际叫 `uiBridge`）**：
+  导致引擎重启 30 秒定时器触发时 `ReferenceError: bridge is not defined`，引擎进程退出（code 1）。
+- 新增全量守卫 `tools/verify/no-undef-scope.mjs`：用 acorn 对 `lib/` 全部模块做词法作用域分析，
+  任何未声明变量引用（含闭包/定时器回调内部）直接判回归失败（已用本次 `bridge` bug 反向验证能抓到）。
+
+### 通知公告与版本简介
+
+- **更新提醒里附新版本简介**：`checkForUpdate` 从 GitHub Release `body` 提取纯文本摘要
+  （`summarizeReleaseBody`：去图片/HTML/链接地址、限长 700 字），更新弹窗直接展示。
+- **更新完成后第一次打开弹一次「已更新到 vX」简介**：只弹一次，点「知道了」落盘
+  `lastSeenVersion` 到后端 `notice-state.json`；**重启插件、重启 DSH 都不再弹**，
+  直到下一个新版本。新装用户首次初始化不弹。
+- **投递公告（读仓库 `notice.json`）**：仓库根目录新增 `notice.json`
+  （`id` / `title` / `content`）。插件启动 30 秒拉第一次、之后每 30 分钟定时拉
+  （jsDelivr 优先，失败退 GitHub raw，30 分钟缓存）。
+  出现与本地 `lastNoticeId` 不同的非空 `id` ⇒ 弹一次公告；点「知道了」落盘 `lastNoticeId`，
+  **重启插件、重启 DSH 都不再弹**，直到投递新 `id` 的公告。空 `id` 表示无公告。
+- 已读/静音状态**全部由后端文件保存**，不再依赖 `localStorage`（跨源不共享、清缓存会丢）。
+- 三种弹窗共用一个组件按优先级依次弹出：**投递公告 → 更新后简介 → 新版本提醒**。
+- 新增网关接口 `GET /notices`、`GET /notices/version-notes`、`POST /notices/ack`。
+
 ## 2.5.18 — 2026-12-24
 
 ### 胶囊与链路文案修正

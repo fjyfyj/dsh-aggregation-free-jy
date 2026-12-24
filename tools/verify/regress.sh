@@ -447,6 +447,8 @@ upd=$(cd "$JY" && timeout 60 node tools/verify/update-check.mjs 2>&1 | tail -1)
 case "$upd" in *✓*) say "update-check.mjs（检查更新/一键更新）" "✓";; *) say "update-check.mjs（检查更新/一键更新）" "✗ $upd"; fail=1;; esac
 uon=$(cd "$JY" && timeout 60 node tools/verify/update-open-notice.mjs 2>&1 | tail -1)
 case "$uon" in *✓*) say "update-open-notice.mjs（打开弹更新提示）" "✓";; *) say "update-open-notice.mjs（打开弹更新提示）" "✗ $uon"; fail=1;; esac
+nus=$(cd "$JY" && timeout 60 node tools/verify/no-undef-scope.mjs 2>&1 | tail -1)
+case "$nus" in *✓*) say "no-undef-scope.mjs（未声明变量引用）" "✓";; *) say "no-undef-scope.mjs（未声明变量引用）" "✗ $nus"; fail=1;; esac
 echo
 [ "$fail" = "0" ] && echo "全部通过。" || echo "有失败项，先别提交，检查上面 ✗。"
 exit "$fail"
