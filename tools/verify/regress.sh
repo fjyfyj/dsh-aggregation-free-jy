@@ -445,6 +445,8 @@ case "$ims" in *✓*) say "import-has-no-side-effects.mjs（import 不写盘）"
 # 检查更新 + 一键更新（2026-12-20 用户要求，参考 dsh-xdpool）。
 upd=$(cd "$JY" && timeout 60 node tools/verify/update-check.mjs 2>&1 | tail -1)
 case "$upd" in *✓*) say "update-check.mjs（检查更新/一键更新）" "✓";; *) say "update-check.mjs（检查更新/一键更新）" "✗ $upd"; fail=1;; esac
+utg=$(cd "$JY" && timeout 60 node tools/verify/update-tgz-install.mjs 2>&1 | tail -1)
+case "$utg" in *✓*) say "update-tgz-install.mjs（tgz更新/按钮状态）" "✓";; *) say "update-tgz-install.mjs（tgz更新/按钮状态）" "✗ $utg"; fail=1;; esac
 uon=$(cd "$JY" && timeout 60 node tools/verify/update-open-notice.mjs 2>&1 | tail -1)
 case "$uon" in *✓*) say "update-open-notice.mjs（打开弹更新提示）" "✓";; *) say "update-open-notice.mjs（打开弹更新提示）" "✗ $uon"; fail=1;; esac
 nus=$(cd "$JY" && timeout 60 node tools/verify/no-undef-scope.mjs 2>&1 | tail -1)

@@ -93,13 +93,13 @@ Account credentials can be exported as a package with optional password encrypti
 ## Install
 
 ```bash
-dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.20.tgz
+dsh plugin --profile web add https://github.com/fjyfyj/dsh-aggregation-free-jy/releases/latest/download/dsh-aggregation-free-jy-2.5.21.tgz
 ```
 
 Or simply hand the repo address to DSH:
 
 ```
-github:fjyfyj/dsh-aggregation-free-jy#v2.5.20
+github:fjyfyj/dsh-aggregation-free-jy#v2.5.21
 ```
 
 **Fully restart DSH afterwards** (not a page refresh) for the backend changes to take effect.
