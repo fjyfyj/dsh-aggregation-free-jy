@@ -95,7 +95,7 @@
 **复制下面这行地址：**
 
 ```
-github:fjyfyj/dsh-aggregation-free-jy#v2.5.19
+github:fjyfyj/dsh-aggregation-free-jy#v2.5.20
 ```
 
 然后按以下步骤操作：
@@ -306,7 +306,7 @@ github:fjyfyj/dsh-aggregation-free-jy#v2.5.19
 
 ---
 
-> **版本**：v2.5.19 | **作者**：fjyfyj | **平台**：DSH Go（Android）为主，其他平台欢迎尝试
+> **版本**：v2.5.20 | **作者**：fjyfyj | **平台**：DSH Go（Android）为主，其他平台欢迎尝试
 
 ### 投递公告（维护者）
 
@@ -317,6 +317,6 @@ github:fjyfyj/dsh-aggregation-free-jy#v2.5.19
    { "id": "2026-12-25-kimi-new", "title": "渠道上新", "content": "某渠道已上线 XXX 模型，推荐去试试。" }
    ```
 2. 提交并推送到 GitHub `main`。
-3. 插件每 30 分钟自动拉取一次（jsDelivr 优先，失败退 GitHub raw；用户打开面板时若有缓存外更新也会读到）。
+3. 插件每 30 分钟自动拉取一次（jsDelivr 与 GitHub raw 双源并发、请求带防缓存参数；支持断网时读取上次缓存的公告）。
    每条 `id` 只在用户设备上弹一次；用户点「知道了」后会记在后端，重启插件或 DSH 都不再弹。
    换一条新公告时改一个新的 `id`；不再想发公告就把 `id` 设回 `""`。

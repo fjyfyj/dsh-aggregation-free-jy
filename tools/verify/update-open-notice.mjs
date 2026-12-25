@@ -29,9 +29,9 @@ assert.ok(summarizeReleaseBody('a'.repeat(2000)).length <= 701, '超长要截断
 // ── 2) 后端 notice-center：跨实例（模拟重启）状态一致 ──
 const tmp = mkdtempSync(join(tmpdir(), 'notice-test-'));
 const home = join(tmp, 'home');
-const mkCenter = async (fetchImpl) => await createNoticeCenter(
+const mkCenter = async (fetchImpl, extra = {}) => await createNoticeCenter(
   { logger: { warn() {} } },
-  { dataDir: home, fetchImpl },
+  { dataDir: home, fetchImpl, profileSpecVersion: '', ...extra },
 );
 // 注意：stateDirOf(home, logger) 会解析插件数据子目录，跨实例用同一个 home 就会读同一个文件。
 let remoteNotice = { id: '', title: '', content: '' };
@@ -59,6 +59,7 @@ const fetchImpl = async (url) => {
   const fs = await import('node:fs');
   const st = JSON.parse(fs.readFileSync(stFile, 'utf8'));
   st.lastSeenVersion = '2.5.17';
+  st.lastNotifiedVersion = '2.5.17';
   fs.writeFileSync(stFile, JSON.stringify(st));
   // 「重启引擎/重新打开插件」后新建实例
   const c2 = await mkCenter(fetchImpl);
@@ -179,6 +180,161 @@ function runUi(response) {
 {
   const t = runUi({ updateMutedToday: true, update: { newer: true, latest: '2.5.19', current: '2.5.18' }, pendingVersion: null, pendingAnnouncement: null });
   assert.equal(await t.ctx.window.loadPluginNotices(false), false);
+}
+
+
+// ── 2.5) 专项回归：本次修的两个真实问题（2026-12-25）──
+// 问题 A：从旧版本升级（notice-state.json 尚未存在），升级后第一次打开必须弹一次更新简介；点关闭后不再弹。
+{
+  const tmpA = mkdtempSync(join(tmpdir(), 'notice-upg-'));
+  const mkUp = async (fetchImpl, extra = {}) => await createNoticeCenter(
+    { logger: { warn() {} } },
+    { dataDir: tmpA, fetchImpl, ...extra },
+  );
+  const c1 = await mkUp(fetchImpl, { profileSpecVersion: '2.5.18' });
+  const r1 = await c1.getNotices(null);
+  assert.equal(r1.pendingVersion?.version, currentVersion(), '从 2.5.18 升到当前版本后首次打开必须弹更新简介');
+
+  // 未点关闭（重启引擎/重新打开）：仍应弹（不能被记成已读）
+  const c2 = await mkUp(fetchImpl, { profileSpecVersion: '2.5.18' });
+  assert.ok((await c2.getNotices(null)).pendingVersion !== null, '没点已知晓前重启仍要弹');
+
+  // 点「知道了」落盘
+  c2.ack({ kind: 'version' });
+  const c3 = await mkUp(fetchImpl, { profileSpecVersion: currentVersion() });
+  assert.equal((await c3.getNotices(null)).pendingVersion, null, '点过一次已知晓后重启不再弹');
+  rmSync(tmpA, { recursive: true, force: true });
+}
+// 全新安装（profile 里没有旧版本号声明）不弹
+{
+  const tmpB = mkdtempSync(join(tmpdir(), 'notice-fresh-'));
+  const c = await createNoticeCenter({ logger: { warn() {} } }, { dataDir: tmpB, profileSpecVersion: '' });
+  assert.equal((await c.getNotices(null)).pendingVersion, null, '全新安装不弹更新简介');
+  rmSync(tmpB, { recursive: true, force: true });
+}
+
+// 问题 B：公告拉取被 CDN 旧「空公告」缓存挡住时，自动继续查第二个源拿到真实公告；URL 带防缓存参数
+{
+  const urlsCalled = [];
+  const cdnEmptyFetch = async (url) => {
+    urlsCalled.push(url);
+    if (url.includes('raw.githubusercontent.com')) {
+      return { ok: true, json: async () => ({ id: 'fresh-1', title: '新公告', content: '内容' }) };
+    }
+    // jsDelivr 边缘缓存还返回空公告
+    return { ok: true, json: async () => ({ id: '', title: '', content: '' }) };
+  };
+  const dirB = mkdtempSync(join(tmpdir(), 'notice-cdn-'));
+  const c = await createNoticeCenter({ logger: { warn() {} } }, { dataDir: dirB, fetchImpl: cdnEmptyFetch });
+  const ann = await c.fetchAnnouncement(true);
+  assert.equal(ann?.id, 'fresh-1', '即便源返回空公告也不被挡住，能拿到真实公告');
+  assert.ok(urlsCalled[0].includes('_t='), '请求带时间戳破缓存参数');
+
+  // 反向：GitHub raw 也空、jsDelivr 有真实新公告 ⇒ 越过空公告拿到非空公告
+  const dirB2 = mkdtempSync(join(tmpdir(), 'notice-cdn2-'));
+  const c2 = await createNoticeCenter({ logger: { warn() {} } }, {
+    dataDir: dirB2,
+    fetchImpl: async (url) => url.includes('raw.githubusercontent.com')
+      ? { ok: true, json: async () => ({ id: '' }) }
+      : { ok: true, json: async () => ({ id: 'jsd-good', title: 'T', content: 'C' }) },
+  });
+  assert.equal((await c2.fetchAnnouncement(true))?.id, 'jsd-good', '第一个源空公告时继续查第二源，不漏公告');
+  rmSync(dirB, { recursive: true, force: true });
+  rmSync(dirB2, { recursive: true, force: true });
+}
+
+// 问题 C：GitHub Release API 失败时，自动用仓库 CHANGELOG.md 对应版本段落兜底出简介
+{
+  const dirC = mkdtempSync(join(tmpdir(), 'notice-cl-'));
+  const c = await createNoticeCenter({ logger: { warn() {} } }, {
+    dataDir: dirC,
+    fetchImpl: async (url) => {
+      if (url.includes('api.github.com')) throw new Error('HTTP 403 rate limit');
+      if (url.includes('CHANGELOG.md')) {
+        return { ok: true, text: async () => '# 变更记录\n\n## 9.9.9 — 2026-12-25\n\n- **新增 X 功能**：说明一\n- 修复 Y 问题\n\n## 9.9.8\n\n- 旧版本内容' };
+      }
+      throw new Error('unexpected ' + url);
+    },
+  });
+  const notes = await c.fetchVersionNotes('9.9.9');
+  assert.ok(notes.includes('新增 X 功能'), 'CHANGELOG 兜底能提取目标版本简介');
+  assert.ok(!notes.includes('旧版本内容'), '不会混入其它版本内容');
+  rmSync(dirC, { recursive: true, force: true });
+}
+
+
+// ── 稳妥双源与断网缓存专项测试（2026-12-25）──
+// 1) raw 完全超时（挂起直到 AbortSignal 超时），jsDelivr 正常返回 → 5 秒内快速返回 jsDelivr 结果
+{
+  const d = mkdtempSync(join(tmpdir(), 'notice-fast-'));
+  const t0 = Date.now();
+  const c = await createNoticeCenter({ logger: { warn() {} } }, {
+    dataDir: d,
+    fetchImpl: (url, init) => {
+      if (url.includes('raw.githubusercontent')) {
+        return new Promise((_, rej) => {
+          init.signal.addEventListener('abort', () => rej(new Error('aborted')));
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({ id: 'jsd-fast', title: '快', content: 'jsDelivr 秒回' }) });
+    },
+  });
+  const ann = await c.fetchAnnouncement(true);
+  const ms = Date.now() - t0;
+  assert.equal(ann?.id, 'jsd-fast');
+  assert.ok(ms < 2000, `jsDelivr 快时不应被 raw 超时拖慢（实际 ${ms}ms）`);
+  rmSync(d, { recursive: true, force: true });
+}
+
+// 2) jsDelivr 返回旧缓存空公告、raw 慢但有新公告 → 必须等到 raw 并返回新公告
+{
+  const d = mkdtempSync(join(tmpdir(), 'notice-wait-'));
+  const c = await createNoticeCenter({ logger: { warn() {} } }, {
+    dataDir: d,
+    fetchImpl: async (url) => {
+      if (url.includes('raw.githubusercontent')) {
+        await new Promise((r) => setTimeout(r, 300));
+        return { ok: true, json: async () => ({ id: 'raw-real', title: '真', content: '新公告' }) };
+      }
+      return { ok: true, json: async () => ({ id: '', title: '', content: '' }) };
+    },
+  });
+  const ann = await c.fetchAnnouncement(true);
+  assert.equal(ann?.id, 'raw-real', '不能被 jsDelivr 旧缓存空公告糊弄');
+  rmSync(d, { recursive: true, force: true });
+}
+
+// 3) 全部断网 + 重启（新建实例）→ 用上次的落盘公告缓存；简介也有本地缓存兜底
+{
+  const d = mkdtempSync(join(tmpdir(), 'notice-offline-'));
+  const c1 = await createNoticeCenter({ logger: { warn() {} } }, {
+    dataDir: d,
+    fetchImpl: async () => ({ ok: true, json: async () => ({ id: 'keep-1', title: '保留', content: '断网前拉到的' }) }),
+  });
+  assert.equal((await c1.fetchAnnouncement(true))?.id, 'keep-1');
+  // 模拟重启 + 完全断网（新实例、内存缓存为空）
+  const c2 = await createNoticeCenter({ logger: { warn() {} } }, {
+    dataDir: d,
+    fetchImpl: async () => { throw new Error('network unreachable'); },
+  });
+  assert.equal((await c2.fetchAnnouncement(true))?.id, 'keep-1', '断网重启后仍能从本地落盘缓存拿到公告');
+
+  // 简介断网缓存：先成功拉一次 Release，再断网拉同版本 → 仍返回缓存简介
+  const d2 = mkdtempSync(join(tmpdir(), 'notes-offline-'));
+  const n1 = await createNoticeCenter({ logger: { warn() {} } }, {
+    dataDir: d2,
+    fetchImpl: async (url) => url.includes('api.github.com')
+      ? { ok: true, json: async () => ({ body: '## 亮点\n- 超强新功能' }) }
+      : { ok: false },
+  });
+  assert.ok((await n1.fetchVersionNotes('9.9.9')).includes('超强新功能'));
+  const n2 = await createNoticeCenter({ logger: { warn() {} } }, {
+    dataDir: d2,
+    fetchImpl: async () => { throw new Error('offline'); },
+  });
+  assert.ok((await n2.fetchVersionNotes('9.9.9')).includes('超强新功能'), '断网时简介走本地缓存兜底，不显示空白');
+  rmSync(d, { recursive: true, force: true });
+  rmSync(d2, { recursive: true, force: true });
 }
 
 console.log('update-open-notice ✓ 更新提醒带简介 / 更新后简介只弹一次 / 公告只弹一次（跨实例重启验证）全部通过');
