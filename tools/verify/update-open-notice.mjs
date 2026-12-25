@@ -173,7 +173,7 @@ function runUi(response) {
   assert.ok(t.els.updSub.textContent.includes('管理本插件组件与介绍'));
   // 「今日不再提醒」按钮写 muteToday:true
   t.els.updBtns.children[0].onClick();
-  assert.deepEqual(t.acks[t.acks.length - 1], { kind: 'update', muteToday: true });
+  assert.deepEqual(t.acks[t.acks.length - 1], { kind: 'update', muteToday: true, version: '2.5.19' });
 }
 
 // b) 今日已静音更新提醒 → 不弹更新提醒
@@ -335,6 +335,31 @@ function runUi(response) {
   assert.ok((await n2.fetchVersionNotes('9.9.9')).includes('超强新功能'), '断网时简介走本地缓存兜底，不显示空白');
   rmSync(d, { recursive: true, force: true });
   rmSync(d2, { recursive: true, force: true });
+}
+
+
+// ── 专项：「今日不再提醒」只对被点的那个版本生效（2.5.22）──
+{
+  const d = mkdtempSync(join(tmpdir(), 'notice-mute-ver-'));
+  const mk = async () => createNoticeCenter({ logger: { warn() {} } }, { dataDir: d });
+  // 用户点了对 2.5.20 今日不再提醒
+  const c1 = await mk();
+  c1.ack({ kind: 'update', muteToday: true, version: '2.5.20' });
+  assert.equal((await c1.getNotices({ newer: true, latest: '2.5.20' })).updateMutedToday, true, '同一版本今日不再提醒应生效');
+  assert.equal((await c1.getNotices({ newer: true, latest: '2.5.21' })).updateMutedToday, false, '线上出了新版本号必须重新提醒，不能被旧静音压住');
+  assert.equal((await c1.getNotices({ newer: true, latest: '2.5.22' })).updateMutedToday, false);
+  // 重启后依然如此
+  const c2 = await mk();
+  assert.equal((await c2.getNotices({ newer: true, latest: '2.5.21' })).updateMutedToday, false, '重启后新版本也不被压制');
+
+  // 历史遗留的无版本号旧静音记录（只有 updateMuteDate）不应压制当前版本提醒
+  const fs = await import('node:fs');
+  const stPath = c2._statePath;
+  const st = JSON.parse(fs.readFileSync(stPath, 'utf8'));
+  st.updateMuteVersion = '';
+  fs.writeFileSync(stPath, JSON.stringify(st));
+  assert.equal((await c2.getNotices({ newer: true, latest: '2.5.20' })).updateMutedToday, false, '旧的纯日期静音记录不得误压版本提醒');
+  rmSync(d, { recursive: true, force: true });
 }
 
 console.log('update-open-notice ✓ 更新提醒带简介 / 更新后简介只弹一次 / 公告只弹一次（跨实例重启验证）全部通过');

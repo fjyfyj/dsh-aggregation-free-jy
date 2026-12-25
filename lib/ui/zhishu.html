@@ -10896,11 +10896,11 @@ document.addEventListener('DOMContentLoaded', function(){
       t += '\n\n可前往 DSH 插件的「管理本插件组件与介绍」处更新本插件。';
       subEl.textContent = t;
       btnsEl.appendChild(makeBtn('今日不再提醒', false, function(){
-        ack('update', { muteToday: true });
+        ack('update', { muteToday: true, version: item.latest });
         close();
       }));
       btnsEl.appendChild(makeBtn('已知晓', true, function(){
-        ack('update', { muteToday: false });
+        ack('update', { muteToday: false, version: item.latest });
         close();
       }));
     }
