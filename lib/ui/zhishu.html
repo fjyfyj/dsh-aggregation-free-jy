@@ -230,17 +230,31 @@ body{
 .chart-head{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px;position:relative;z-index:1;gap:8px}
 #chartTitle{font-size:11px;color:var(--txt-2);letter-spacing:.06em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #gridNote{flex:none;font-size:10px;color:var(--acc-2);background:rgba(34,211,238,.10);border:1px solid rgba(34,211,238,.25);padding:2px 7px;border-radius:999px}
-.chart{display:flex;gap:8px;margin-top:8px;height:104px;position:relative;z-index:1}
-.y-axis{width:36px;flex:none;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;font-size:9px;color:var(--txt-3);line-height:1}
-.plot{flex:1;position:relative;border-left:1px solid var(--line);border-bottom:1px solid var(--line-2)}
-.gl{position:absolute;left:0;right:0;height:1px;background:var(--line);pointer-events:none}
-.bars{position:absolute;inset:0;display:flex;align-items:flex-end;gap:2px;padding:0 4px}
-.bars i{flex:1;min-width:2px;border-radius:3px 3px 0 0;background:linear-gradient(180deg,var(--acc-2),rgba(76,141,255,.25));transition:height .5s cubic-bezier(.2,.8,.2,1)}
-.x-axis{display:flex;gap:2px;padding:5px 4px 0 48px;position:relative;z-index:1}
+.chart{display:flex;gap:8px;margin-top:8px;height:112px;position:relative;z-index:1}
+.y-axis{width:38px;flex:none;position:relative;font-size:9px;color:var(--txt-3);line-height:1}
+/* 刻度文字绝对定位，transform 垂直居中精确对准对应网格线（不再用 space-between 错位） */
+.y-axis span{position:absolute;right:0;transform:translateY(-50%);white-space:nowrap}
+.plot{flex:1;position:relative;border-left:1px solid var(--line);border-bottom:1px solid var(--line-2);overflow:hidden}
+/* 正负双向图：去掉四周硬边框，改用 0 线作主基准、上下刻度线作细网格（与参考方案一致） */
+.plot.bipolar{border-left-color:transparent;border-bottom-color:transparent}
+.gl{position:absolute;left:0;right:0;height:1px;background:rgba(255,255,255,.045);pointer-events:none}
+.gl.zero{background:rgba(170,192,228,.26)}
+.bars{position:absolute;inset:0;pointer-events:none}
+.bar-col{position:absolute;top:0;bottom:0}
+/* 柱子统一四角圆角：蓝柱顶部亮青 → 0 线处深海蓝；红柱 0 线处暗玫红 → 底端亮珊瑚粉 */
+.bar-col b{position:absolute;left:0;right:0;margin:0 auto;width:68%;max-width:28px;padding:0;display:block;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.bar-col b.up{bottom:var(--z,50%);border-radius:5px;
+  background:linear-gradient(180deg,#3be8ff 0%,#25d5fa 22%,rgba(46,200,250,.55) 100%);
+  box-shadow:0 -1px 8px rgba(56,224,255,.3)}
+.bar-col b.down{top:calc(100% - var(--z,50%) + 1px);border-radius:5px;
+  background:linear-gradient(0deg,#fb7185 0%,#f86986 24%,rgba(248,105,134,.52) 100%);
+  box-shadow:0 1px 7px rgba(251,113,133,.24)}
+.x-axis{display:flex;gap:2px;padding:6px 4px 0 48px;position:relative;z-index:1}
 .x-axis span{flex:1;min-width:2px;text-align:center;font-size:9px;color:var(--txt-3);white-space:nowrap}
 /* 柱子长按浮层 */
-.bars i{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.bars i.sel{background:linear-gradient(180deg,#f5c451,rgba(245,196,81,.35));box-shadow:0 0 0 1px rgba(245,196,81,.55),0 0 12px rgba(245,196,81,.35)}
+.bar-col b{transition:height .5s cubic-bezier(.2,.8,.2,1)}
+.bar-col b.sel.up{background:linear-gradient(180deg,#f5c451,#b8862a);box-shadow:0 0 10px rgba(245,196,81,.3)}
+.bar-col b.sel.down{background:linear-gradient(180deg,#b8862a,#f5c451);box-shadow:0 0 10px rgba(245,196,81,.3)}
 .chart-tip{
   position:absolute;z-index:6;min-width:92px;padding:7px 10px;border-radius:10px;
   background:rgba(10,16,30,.96);border:1px solid var(--line-2);
@@ -252,6 +266,12 @@ body{
 .chart-tip b{display:block;font-size:10px;font-weight:600;color:var(--txt-3);margin-bottom:3px}
 .chart-tip .v{font-size:14px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums}
 .chart-tip .v span{font-size:10px;font-weight:500;color:var(--txt-3);margin-left:4px}
+.chart-tip.below{transform:translate(-50%,0)}
+.chart-tip.below::after{
+  bottom:auto;top:-5px;transform:translateX(-50%);
+  border-left:5px solid transparent;border-right:5px solid transparent;
+  border-top:0;border-bottom:5px solid rgba(10,16,30,.96);
+}
 .chart-tip::after{
   content:"";position:absolute;left:50%;bottom:-5px;transform:translateX(-50%);
   border-left:5px solid transparent;border-right:5px solid transparent;border-top:5px solid rgba(10,16,30,.96);
@@ -1417,7 +1437,7 @@ html,body{height:100%;overflow:hidden}
       <div class="lh-c">12 个 · 可用 10 · 限额 1 · 停用 1</div>
       <div class="lh-r">
         <div class="chip-btn" id="sortChip" onclick="window.cycleSort()"><span class="material-icons">swap_vert</span><span id="sortLbl">排序</span></div>
-        <div class="chip-btn" onclick="toast('已刷新')"><span class="material-icons" id="rf">refresh</span></div>
+        <div class="chip-btn" onclick="window.refreshCurrentChannel(this)"><span class="material-icons" id="rf">refresh</span></div>
       </div>
     </div>
 
@@ -2215,24 +2235,109 @@ function claimAll(btn){
   if(window.claimDaily){window.claimDaily();}else{toast('领取中…');}
 }
 function retestAll(btn){
-  var ic=btn.querySelector('.material-icons');
-  ic.classList.add('spin');
-  /* 真实刷新：逐渠道打 POST /channels/:id/retest，回读最新状态与报错 */
-  var ids=(window.CHANNELS||[]).filter(function(c){return c.on!==false && !c.frozen;}).map(function(c){return c.id;});
-  if(!ids.length){
-    ic.classList.remove('spin');
+  var ic=btn&&btn.querySelector('.material-icons');
+  if(ic) ic.classList.add('spin');
+  /* 「刷新所有」：把当前正在用的渠道放到最优先（单独先刷，不等其它慢渠道），
+     其余渠道后台并发重测。原先所有渠道一起 Promise.all 且每个渠道内部逐账号串行，
+     结果最慢的渠道卡住，当前渠道的新余额迟迟不更新到主卡上。 */
+  var activeP=window.__refreshActiveProviderId ? window.__refreshActiveProviderId() : null;
+  var list=window.CHANNELS||[];
+  var allIds=list.filter(function(c){return c.on!==false && !c.frozen;}).map(function(c){return c.id;});
+  if(!allIds.length){
+    if(ic) ic.classList.remove('spin');
     toast('没有可刷新的渠道（冻结的不参与）');
     return;
   }
-  Promise.all(ids.map(function(id){
-    return window.dshCall('/channels/'+encodeURIComponent(id)+'/retest', {method:'POST', body:{}})
+  var firstIds=activeP && allIds.indexOf(activeP)>=0 ? [activeP] : [];
+  var restIds=allIds.filter(function(id){return firstIds.indexOf(id)<0;});
+  function one(id){
+    return window.dshCall('/channels/'+encodeURIComponent(id)+'/retest', {method:'POST', body:{}, timeout:30000})
       .catch(function(){ return null; });
-  })).then(function(){
-    ic.classList.remove('spin');
+  }
+  Promise.all(firstIds.map(one)).then(function(){
+    if(window.refreshAll) window.refreshAll(true);
+  }).then(function(){
+    return Promise.all(restIds.map(one));
+  }).then(function(){
+    if(ic) ic.classList.remove('spin');
     toast('已刷新全部账号状态');
     if(window.refreshAll) window.refreshAll(true);
   });
 }
+/* 轻量真刷「正在使用的渠道」（不弹加载态、不清屏）：后端强打该渠道各账号上游余额、
+   写回共享缓存并作废胶囊徽标缓存；回来后重拉总览与骨架把新数字画上去。 */
+window.__refreshingActive=false;
+window.__refreshActiveProviderId=function(cb){
+  window.dshCall('/active-channel', {timeout:5000}).then(function(r){
+    var p=r&&r.provider;
+    if(cb) cb(p); else window.__doActiveRefresh(p, false);
+  }).catch(function(){ if(cb) cb(null); });
+};
+window.__doActiveRefresh=function(provider, manual){
+  if(!provider || !window.API_LIVE() || window.__activeInflight) return window.__activeInflight || Promise.resolve(false);
+  window.__refreshingActive=true;
+  window.__activeInflight=window.dshCall('/active-refresh', {method:'POST', body:{provider:provider}, timeout:30000})
+    .then(function(){
+      window.__activeLastAt=Date.now();
+      /* 不重跑 bootLive 的整页 uiLoading，只静默重读统计与骨架 */
+      return Promise.all([
+        window.dshCall('/stats/overview', {timeout:15000}).then(function(d){ if(d&&window.__applyOverview&&window.__applyOverview(d)&&window.__refreshMainQuiet) window.__refreshMainQuiet(); }).catch(function(){}),
+        window.dshCall('/channels/skeleton', {timeout:15000}).then(function(r){ var arr=(r&&r.channels)||[]; if(arr.length&&window.applyChannels) window.applyChannels(arr,{skeleton:true}); }).catch(function(){})
+      ]);
+    })
+    .catch(function(){})
+    .then(function(r){ window.__activeInflight=null; window.__refreshingActive=false; return r; });
+  return window.__activeInflight;
+};
+window.refreshCurrentChannel=function(btn){
+  var ic=btn&&btn.querySelector('.material-icons');
+  if(ic) ic.classList.add('spin');
+  window.__refreshActiveProviderId(function(activeId){
+    /* 优先刷正在使用的渠道，同时把你当前选中的渠道卡片也一并刷掉（若不同） */
+    var sel=window.curChannel;
+    var targets=[];
+    if(activeId) targets.push(activeId);
+    if(sel && targets.indexOf(sel)<0) targets.push(sel);
+    if(!targets.length){ if(ic) ic.classList.remove('spin'); toast('还没有识别到当前渠道'); return; }
+    Promise.all(targets.map(function(p){
+      return window.dshCall('/active-refresh', {method:'POST', body:{provider:p}, timeout:30000}).catch(function(){ return null; });
+    })).then(function(){
+      window.__activeLastAt=Date.now();
+      return Promise.all([
+        window.dshCall('/stats/overview', {timeout:15000}).then(function(d){ if(d&&window.__applyOverview&&window.__applyOverview(d)&&window.__refreshMainQuiet) window.__refreshMainQuiet(); }).catch(function(){}),
+        window.dshCall('/channels/skeleton', {timeout:15000}).then(function(r){ var arr=(r&&r.channels)||[]; if(arr.length&&window.applyChannels) window.applyChannels(arr,{skeleton:true}); }).catch(function(){})
+      ]);
+    }).then(function(){
+      if(ic) ic.classList.remove('spin');
+      toast('当前渠道已刷新');
+    });
+  });
+};
+/* 账号中枢「活跃联动自动刷新」：只在**模型正在用**（最近 60 秒内有真实模型调用）时高频轻量真刷；
+   模型闲置（超过 60 秒没有调用）时不再真刷上游，只每 60 秒静默重读本地账本统计。 */
+window.__activeLastAt=0;
+setInterval(function(){
+  if(!(window.API_LIVE && window.API_LIVE())) return;
+  if(window.__pageVisible === false || document.hidden) return;
+  if(window.__refreshingActive) return;
+  var lastCall=(window.POOL && window.POOL.lastUsageAt) || 0;
+  var isModelActive=(Date.now()-lastCall) < 60000;
+  if(!isModelActive){
+    /* 闲置：每 60 秒只读一次本地 overview（零上游请求），保证本地 token 账本更新 */
+    if(Date.now()-window.__activeLastAt < 60000) return;
+    window.__activeLastAt=Date.now();
+    window.dshCall('/stats/overview', {timeout:15000}).then(function(d){
+      if(d&&window.__applyOverview&&window.__applyOverview(d)&&window.__refreshMainQuiet) window.__refreshMainQuiet();
+    }).catch(function(){});
+    return;
+  }
+  if(Date.now()-window.__activeLastAt < 13000) return;
+  window.__activeLastAt=Date.now();
+  window.__refreshActiveProviderId(function(p){
+    if(!p) return;
+    window.__doActiveRefresh(p, false);
+  });
+}, 15000);
 </script>
 
 <script>
@@ -2428,8 +2533,9 @@ function fmtTok(v){
    */
   window.usageTierOf = function(lastAt, reqs){
     var at = Number(lastAt) || 0;
-    if (at > 0) return (Date.now() - at) <= 5 * 60 * 1000 ? 'usageActive' : 'usageIdle';
-    return (Number(reqs) || 0) > 0 ? 'usageActive' : 'usageIdle';
+    /* 与胶囊/刷新同一口径：最近 60 秒内有真实调用才算活跃（原 5 分钟太长，闲置了还在刷） */
+    if (at > 0) return (Date.now() - at) <= 60 * 1000 ? 'usageActive' : 'usageIdle';
+    return 'usageIdle';
   };
 
   /**
@@ -2517,27 +2623,87 @@ function fmtTok(v){
     return RANGE_NAME[rangeKey];
   }
 
+  /* 柱状图纵轴比例尺（纯函数，供渲染与自检共用）：
+     - 只含非负值（领取 / 用量，或积分全为正）：4 格向上，0 在底部；
+     - 含负值（积分净变化有跌有涨）：按最大绝对值 niceCeil 取上下对称量程，
+       0 正好在 50% 正中，只画 3 条刻度线（+top / 0 / -top），柱高按 |v|/top*50% 严格对称。 */
+  function chartScaleOf(arr){
+    var max=0,min=0;
+    arr.forEach(function(v){v=Number(v)||0;if(v>max)max=v;if(v<min)min=v;});
+    var step,top,zeroPct,labels;
+    if(min<0){
+      /* 按最大绝对值的一半向上取整到整齐刻度（2500 → half 1500 → 上下 ±3k，如参考图），
+         避免 2800 一步跳成 ±5k 把柱子压矮一半 */
+      var mMax=Math.max(max,-min,1);
+      var half=niceCeil(mMax/2);
+      top=half*2;step=half;zeroPct=50;
+      labels=[top,half,0,-half,-top];
+    }else{
+      step=niceCeil(max/4);top=step*4;zeroPct=0;
+      labels=[top,step*3,step*2,step,0];
+    }
+    return {step:step,top:top,zeroPct:zeroPct,hasNeg:min<0,labels:labels};
+  }
+  window.__chartScaleOf=chartScaleOf;
+
   function renderChart(){
     hideTip();
     var r=curRange(),a=Math.max(0,r[0]),b=Math.min(LAST,r[1]);
     if(b-a<1)a=Math.max(0,b-1);
     var arr=S[state].slice(a,b+1);
-    chartCtx={arr:arr,a:a};
-    var max=0;arr.forEach(function(v){if(v>max)max=v;});
-    var step=niceCeil(max/4),top=step*4;
+    chartCtx={arr:arr,a:a,scale:null};
+    var sc=chartScaleOf(arr);
+    chartCtx.scale=sc;
 
     var y=$('yAxis');y.innerHTML='';
-    /* Token 口径的刻度用 M/K（用户 2026-11-22）；积分/领取仍用「万」 */
+    /* Token 口径的刻度用 M/K（用户 2026-11-22）；积分/领取仍用「万」（short 自带负号） */
     var axisFmt=META[state].unit==='token'?fmtTok:short;
-    for(var i=4;i>=0;i--){var s=document.createElement('span');s.textContent=i===0?'0':axisFmt(step*i);y.appendChild(s);}
-    $('gridNote').textContent='每格 = '+axisFmt(step);
+    for(var i=0;i<sc.labels.length;i++){
+      var lv=sc.labels[i];
+      var yPct=sc.hasNeg?(50-(lv/sc.top)*50):((1-lv/sc.top)*100);
+      var s=document.createElement('span');s.textContent=(sc.hasNeg&&lv>0?'+':'')+axisFmt(lv);
+      s.style.top=yPct+'%';
+      /* 顶/底贴边刻度不往上/下溢出（非负图顶端 +3k、底端 0 保留对称观感） */
+      if(sc.hasNeg&&i===0){s.style.transform='translateY(-50%)';}
+      y.appendChild(s);
+    }
+    $('gridNote').textContent='每格 = '+axisFmt(sc.step);
     $('chartTitle').textContent=META[state].title+' · '+rangeLabel();
 
+    /* 网格线：正负图只画在 25%（+half）/ 50%（0 线）/ 75%（-half）三处细横线，
+       顶底 ±top 只出刻度文字不画贴边线（参考方案 A 的舒展排版） */
+    var plot=$('plot');
+    plot.classList.toggle('bipolar',sc.hasNeg);
+    if(plot.parentElement)plot.parentElement.style.height=sc.hasNeg?'148px':'112px';
+    Array.prototype.slice.call(plot.querySelectorAll('.gl')).forEach(function(g){g.remove();});
+    sc.labels.forEach(function(lv){
+      if(sc.hasNeg && Math.abs(lv)===sc.top) return;
+      var yPct=sc.hasNeg?(50-(lv/sc.top)*50):((1-lv/sc.top)*100);
+      var gl=document.createElement('div');gl.className='gl'+(lv===0&&sc.hasNeg?' zero':'');
+      gl.style.top=yPct+'%';
+      plot.insertBefore(gl,$('bars'));
+    });
+
     var bars=$('bars');bars.innerHTML='';
-    arr.forEach(function(){var el=document.createElement('i');el.style.height='0%';bars.appendChild(el);});
+    arr.forEach(function(val,idx){
+      var v=Number(val)||0;
+      var col=document.createElement('div');col.className='bar-col';
+      /* 与 x 轴 span（flex:1，容器 padding 0 4px）同一水平几何：按 index 均分槽宽并居中留 2px 间距 */
+      col.style.left='calc(4px + (100% - 8px) * '+idx+' / '+arr.length+')';
+      col.style.width='calc((100% - 8px) / '+arr.length+' - 2px)';
+      col.style.marginLeft='1px';
+      var el=document.createElement('b');el.style.height='0%';el.style.setProperty('--z',sc.zeroPct+'%');
+      el.className=v<0?'down':'up';
+      col.appendChild(el);bars.appendChild(col);
+    });
+    /* 柱子 height 是相对整个 plot 高度的百分比：有负值时上半区/下半区各占 50% 高度，
+       故柱高 = |v|/top * 50（向上或向下最多铺满半区，绝不会越过对侧）。 */
+    var spanPct=sc.hasNeg?50:100;
     requestAnimationFrame(function(){requestAnimationFrame(function(){
       for(var i=0;i<bars.children.length;i++){
-        bars.children[i].style.height=Math.max(3,arr[i]/top*100)+'%';
+        var v=Number(arr[i])||0,el=bars.children[i].firstChild;
+        /* 0 值不画假柱（原先最小 0.8% 会在 0 线上画一条像数据的横杠）；非零小值给 2px 保底可见 */
+        el.style.height=(v===0?'0px':(Math.min(spanPct,Math.max(1.8,Math.abs(v)/sc.top*spanPct))+'%'));
       }
     });});
 
@@ -2561,6 +2727,7 @@ function fmtTok(v){
   var lastState=null;
   function setState(s){
     state=s;
+    window.__curState=s;         /* 同步当前标签给外部块用（原先从不写入，导致刷新一律回到 'credits'） */
     selDay=null;                 /* 切到别的地方 → 回到今日 */
     if(lastState!==s){shown=0;lastState=s;}
     document.querySelectorAll('#seg .seg-btn').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-state')===s);});
@@ -2757,8 +2924,8 @@ function fmtTok(v){
                POOL.localReqs,POOL.lanReqs,POOL.remainCredits,POOL.todayClaimed,
                POOL.lastUsageAt].join('|');
       if(now===snap) return;
-      if(selDay===null){ if(window.__setState) window.__setState(state); }
-      else repaintUsageSplit();
+      if(window.__refreshMainQuiet) window.__refreshMainQuiet();
+      else if(selDay===null && window.__setState) window.__setState(state);
     }).catch(function(){}).then(function(){ window.__ovBusy=false; });
   }, 30000);
   /* 切回前台立刻对齐一次（手机上放久了回来，数字不该还是半小时前的） */
@@ -2769,7 +2936,7 @@ function fmtTok(v){
     if(window.__ovBusy) return;
     window.__ovBusy = true;
     window.dshCall('/stats/overview').then(function(d){
-      if(d && window.__applyOverview && window.__applyOverview(d) && selDay===null && window.__setState) window.__setState(state);
+      if(d && window.__applyOverview && window.__applyOverview(d) && window.__refreshMainQuiet) window.__refreshMainQuiet();
     }).catch(function(){}).then(function(){ window.__ovBusy=false; });
   };
   document.addEventListener('visibilitychange', function(){
@@ -2834,6 +3001,31 @@ function fmtTok(v){
   };
 
   window.__setState=function(s){ if(META[s]) setState(s); };
+  window.__currentMainState=function(){ return state; };
+
+  /* 原地刷新主卡（后台自动刷新专用）：
+     ① 绝不改变当前标签（积分/领取/用量），也不清掉用户点选的历史日期；
+     ② 柱子只改高度、不销毁重建，CSS transition 直接平滑到新高度，不从 0 塌下再弹起。 */
+  window.__refreshMainQuiet=function(){
+    var target=viewOf(state);
+    if(selDay===null){
+      tween(target);
+      /* 角标也按当前标签刷新（与 setState 同逻辑，但不碰布局/不重建图表） */
+      if(state==='credits'){
+        var netToday=(S.credits&&S.credits[LAST])||0;
+        window.paintBadge($('heroBadge'), window.pickBadge(window.creditTierOf(netToday, POOL.remainCredits-netToday)), META.credits.icon, META.credits.bcls);
+      }
+    }else{
+      /* 正在看某一天：柱子高亮与数据微调用下面的原值就地改高即可 */
+    }
+    var barsEl=$('bars'),sc=chartScaleOf(chartCtx.arr||[]),spanPct=sc.hasNeg?50:100;
+    for(var i=0;i<barsEl.children.length && i<chartCtx.arr.length;i++){
+      var v=Number(chartCtx.arr[i])||0,el=barsEl.children[i].firstChild;
+      if(!el)continue;
+      el.style.setProperty('--z',sc.zeroPct+'%');
+      el.style.height=(v===0?'0px':(Math.min(spanPct,Math.max(1.8,Math.abs(v)/sc.top*spanPct))+'%'));
+    }
+  };
 
   /* 真接口：把 /stats/series 的日子灌进来，早于最小日期的全部清 0（不留演示数） */
   window.__feedSeries=function(list){
@@ -2995,7 +3187,6 @@ function fmtTok(v){
 
   /* ---- 初始化 ---- */
   var plot=$('plot');
-  for(var g=0;g<4;g++){var gl=document.createElement('div');gl.className='gl';gl.style.top=(g*25)+'%';plot.appendChild(gl);}
   /* 点柱子 → 该日数据上总览 */
   $('bars').addEventListener('click',function(e){
     var i=tipIndexAt(e.clientX);
@@ -3035,15 +3226,24 @@ function fmtTok(v){
     var arr=chartCtx.arr,dt=days[chartCtx.a+i];
     if(!arr.length||i<0||i>=arr.length||!dt){hideTip();return;}
     var tip=$('chartTip'),barsEl=$('bars'),plotEl=$('plot');
-    var unit=state==='usage'?'tokens':'积分';
+    var unit=state==='usage'?'tokens':'积分',val=Number(arr[i])||0;
+    var isDown=val<0,txt=(val>0?'+':'')+Math.round(val).toLocaleString('en-US');
     tip.innerHTML='<b>'+(dt.getMonth()+1)+'/'+dt.getDate()+' '+WD[dt.getDay()]+'</b>'
-      +'<div class="v">'+Math.round(arr[i]).toLocaleString('en-US')+'<span>'+unit+'</span></div>';
+      +'<div class="v"'+(isDown?' style="color:#fb7185"':'')+'>'+txt+'<span>'+unit+'</span></div>';
     tip.classList.add('show');
-    var r=barsEl.children[i].getBoundingClientRect(),pr=plotEl.getBoundingClientRect();
+    tip.classList.toggle('below',isDown);
+    var col=barsEl.children[i],el=col&&col.firstChild;
+    var r=(el||col).getBoundingClientRect(),pr=plotEl.getBoundingClientRect();
     var w=tip.offsetWidth,h=tip.offsetHeight;
-    var cx=r.left-pr.left+r.width/2,top=r.top-pr.top-6;
+    var cx=r.left-pr.left+r.width/2,top=isDown?(r.bottom-pr.top+8):(r.top-pr.top-6);
     cx=Math.max(w/2+2,Math.min(pr.width-w/2-2,cx));
     tip.style.left=cx+'px';
+    /* 向下柱子浮层放柱子下方；若底部不够放则放到 0 线以上避免出界 */
+    if(isDown && top+h>pr.height-2){
+      tip.classList.remove('below');
+      top=r.top-pr.top-6;
+      if(top-h<0)top=(chartCtx.scale?chartCtx.scale.zeroPct/100*pr.height:pr.height/2)-h/2;
+    }
     tip.style.top=Math.max(h+6,top)+'px';
   }
   (function(){
@@ -3150,7 +3350,7 @@ window.syncAccountCount = function(){
   var n=0;
   CHANNELS.forEach(function(c){ n += (window.ACC[c.id]||[]).length; });
   window.POOL.accountCount = n;
-  if(window.__setState) window.__setState(window.__curState || 'credits');
+  if(window.__refreshMainQuiet) window.__refreshMainQuiet(); else if(window.__setState) window.__setState(window.__currentMainState?window.__currentMainState():'credits');
 };
 
 /* 按单位格式化：积分 1.2万；余额 ¥1,280.50（上万也用万）；Token 1.42M / 126k */
@@ -9621,8 +9821,7 @@ window.applyChannels = function(arr, options){
   CHANNELS.forEach(function(c){ cnt += (window.ACC[c.id]||[]).length; });
   if(window.POOL){
     window.POOL.accountCount = cnt;
-    var cur = window.__curState || 'credits';
-    if(window.__setState) window.__setState(cur);
+    if(window.__refreshMainQuiet) window.__refreshMainQuiet();
   }
 
   if(window.chApplyView) window.chApplyView();   /* 后端给的新列表同样按本地顺序/显隐整理 */
@@ -10484,7 +10683,7 @@ document.addEventListener('DOMContentLoaded', function(){
   /** 灌数 + 重绘主卡（页面加载 / 手动刷新用；会回到今日）。 */
   function feedOverview(d){
     if(!applyOverview(d)) return;
-    if(window.__setState) window.__setState(window.__curState||'credits');
+    if(window.__refreshMainQuiet) window.__refreshMainQuiet();
   }
 
   /* ---- 加载态 / 失败态 / 空态：不先给假数字 ---- */
@@ -10848,6 +11047,15 @@ document.addEventListener('DOMContentLoaded', function(){
       }
       window.uiLoading();
       window.bootLive();
+    /* 首屏骨架（可能来自缓存）先画出来后，立刻在后台真刷一次「正在使用的渠道」，
+       几秒内自动换成真实新数，不用用户手动点刷新。 */
+    setTimeout(function(){
+      if(window.__pageVisible === false) return;
+      /* 只有最近 60 秒内有真实调用（模型正在用）才自动强刷上游，闲置时只读本地缓存 */
+      var lastCall=(window.POOL && window.POOL.lastUsageAt) || 0;
+      if(Date.now()-lastCall >= 60000) return;
+      window.__refreshActiveProviderId(function(p){ if(p) window.__doActiveRefresh(p, false); });
+    }, 800);
     });
   });
 })();
@@ -10932,6 +11140,7 @@ document.addEventListener('DOMContentLoaded', function(){
         close();
       }));
     }
+    subEl.scrollTop = 0;
     box.classList.add('show');
   }
 

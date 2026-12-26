@@ -19,7 +19,10 @@ const read = (rel) => readFileSync(new URL(rel, root), 'utf8');
     assert.ok(fontBytes > 50_000, `字体文件太小（${fontBytes}），可能没拆全`);
     assert.doesNotMatch(html, /url\(data:font\/woff2;base64,/, 'HTML 里不许再有 base64 内嵌字体');
     assert.match(html, /url\('material-icons\.woff2'\)/, 'CSS 要指向独立字体文件');
-    assert.ok(html.length < 520_000, `HTML 应显著变小，实测 ${html.length}`);
+    assert.ok(html.length < 560_000, `HTML 字符数应在预算内（2.5.24 加了正负柱状图与活跃联动），实测 ${html.length}`);
+    /* 真正影响手机加载卡顿的是**网络传输字节数（gzip 后）**，单独锁死 < 210KB */
+    const gzBytes = gzipSync(Buffer.from(html, 'utf-8')).length;
+    assert.ok(gzBytes < 210 * 1024, `gzip 传输体积应 < 210KB，实测 ${(gzBytes / 1024).toFixed(1)}KB`);
 }
 
 // ② 网关必须：能发字体（带长缓存）、HTML 支持 gzip

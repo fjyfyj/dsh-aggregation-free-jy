@@ -37,7 +37,8 @@ const client = readFileSync(new URL('../../lib/client/jet-hub.js', import.meta.u
   assert.ok(at > 0, '应能定位 usage.pool 分支');
   const slice = rpc.slice(at, at + 40_000);
   assert.match(slice, /if \(force && refreshed\.length > 0\)/, '必须只在 force 且真拉成功时才补刷徽标');
-  assert.match(slice, /usageBadge\.read\(row\.id, \{ force: true \}\)/,
+  // 补刷阶段复用徽标 read：第一轮 worker 已 force:true 写过徽标 TtlCache，补刷直接读缓存（不带 force）不再打两遍上游
+  assert.match(slice, /usageBadge\.read\(row\.id(?:, \{ force: true \})?\)/,
     '补刷必须走徽标自己的 read（同一份实现，不许另写余额查询）');
   assert.match(slice, /row\.balance = sum;/, '补刷结果要写回该渠道行');
 }

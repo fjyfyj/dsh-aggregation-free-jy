@@ -455,6 +455,14 @@ uon=$(cd "$JY" && timeout 60 node tools/verify/update-open-notice.mjs 2>&1 | tai
 case "$uon" in *✓*) say "update-open-notice.mjs（打开弹更新提示）" "✓";; *) say "update-open-notice.mjs（打开弹更新提示）" "✗ $uon"; fail=1;; esac
 nus=$(cd "$JY" && timeout 60 node tools/verify/no-undef-scope.mjs 2>&1 | tail -1)
 case "$nus" in *✓*) say "no-undef-scope.mjs（未声明变量引用）" "✓";; *) say "no-undef-scope.mjs（未声明变量引用）" "✗ $nus"; fail=1;; esac
+cpo=$(cd "$JY" && timeout 60 node tools/verify/capsule-pool-current-only.mjs 2>&1 | tail -1)
+case "$cpo" in *passed*) say "capsule-pool-current-only.mjs（胶囊刷新targets与currentOnly）" "✓";; *) say "capsule-pool-current-only.mjs（胶囊刷新targets与currentOnly）" "✗ $cpo"; fail=1;; esac
+bcl=$(cd "$JY" && timeout 60 node tools/verify/badge-cache-linkage.mjs 2>&1 | tail -1)
+case "$bcl" in *passed*) say "badge-cache-linkage.mjs（胶囊三层缓存联动穿透）" "✓";; *) say "badge-cache-linkage.mjs（胶囊三层缓存联动穿透）" "✗ $bcl"; fail=1;; esac
+act60=$(cd "$JY" && timeout 60 node tools/verify/active-state-60s.mjs 2>&1 | tail -1)
+case "$act60" in *passed*) say "active-state-60s.mjs（60秒真活跃窗口与标签保持）" "✓";; *) say "active-state-60s.mjs（60秒真活跃窗口与标签保持）" "✗ $act60"; fail=1;; esac
+ccb=$(cd "$JY" && timeout 60 node tools/verify/credits-chart-bipolar.mjs 2>&1 | tail -1)
+case "$ccb" in *passed*) say "credits-chart-bipolar.mjs（积分正负零轴柱状图）" "✓";; *) say "credits-chart-bipolar.mjs（积分正负零轴柱状图）" "✗ $ccb"; fail=1;; esac
 echo
 [ "$fail" = "0" ] && echo "全部通过。" || echo "有失败项，先别提交，检查上面 ✗。"
 exit "$fail"

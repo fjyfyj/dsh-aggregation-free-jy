@@ -81,7 +81,7 @@ const read = (rel) => readFileSync(new URL(rel, root), 'utf8');
 // ── ② 每次真实调用都落一行（recordThroughStream 单点） ────────────────────
 {
   const compat = read('lib/llm-register-compat.js');
-  assert.match(compat, /import \{ noteCall \} from '\.\/call-log\.js'/, '记账层要接到调用记录');
+  assert.match(compat, /import \{ noteCall(?:, noteCallStart, noteCallEnd)? \} from '\.\/call-log\.js'/, '记账层要接到调用记录');
   assert.match(compat, /noteCall\(\{/, 'recordThroughStream 的 finally 里必须记一行');
   /* 成功也要记：不能只在 catch 里记（用户要的是完整流水）。 */
   assert.match(compat, /ok:\s*failure === undefined/, '成功与失败都要落一行');

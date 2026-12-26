@@ -50,7 +50,7 @@ const client = readFileSync(new URL('lib/client/jet-hub.js', root), 'utf8');
         style: { setProperty() {}, removeProperty() {}, getPropertyValue: () => '' },
         dataset: {}, innerHTML: '', textContent: '', className: '', children: [],
         classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-        appendChild(c) { this.children.push(c); return c; },
+        appendChild(c) { this.children.push(c); return c; }, insertBefore(c) { this.children.push(c); return c; }, remove() {},
         addEventListener() {}, removeEventListener() {},
         querySelector: () => null, querySelectorAll: () => [],
         getAttribute: () => null, setAttribute() {}, removeAttribute() {},
