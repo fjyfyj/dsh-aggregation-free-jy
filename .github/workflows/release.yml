@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pack release tgz
+        run: |
+          bash tools/pack.sh dist
+          ls -lh dist/*.tgz
+
+      - name: Extract release notes from CHANGELOG
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          VER="${TAG#v}"
+          node -e '
+            const fs = require("fs");
+            const ver = process.argv[1];
+            const cl = fs.readFileSync("CHANGELOG.md", "utf8");
+            const re = new RegExp("^## " + ver.replace(/\./g, "\\.") + "([^\\n]*)\\n([\\s\\S]*?)(?=\\n## |$)", "m");
+            const m = cl.match(re);
+            const body = m ? ("## " + ver + "\n" + m[2].trim()) : ("## " + ver + "\n\n详见 CHANGELOG.md");
+            fs.writeFileSync("release-notes.md", body + "\n");
+          ' "$VER"
+          head -20 release-notes.md
+
+      - name: Create GitHub Release and upload tgz
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          VER="${TAG#v}"
+          TGZ="dist/dsh-aggregation-free-jy-${VER}.tgz"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$TGZ" --clobber
+            gh release edit "$TAG" --notes-file release-notes.md --title "v${VER}"
+          else
+            gh release create "$TAG" "$TGZ" --title "v${VER}" --notes-file release-notes.md
+          fi
