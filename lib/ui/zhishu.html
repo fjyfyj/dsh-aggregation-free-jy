@@ -7056,6 +7056,8 @@ if(CHANNELS.length){
   window.__rtAdvHtml=function(ci,r){
     var cacheMin=Math.round((r.rankCacheMs==null?600000:r.rankCacheMs)/60000);
     var lockR=r.lockRounds==null?3:r.lockRounds;
+    var accLockR=r.accountLockRounds==null?3:r.accountLockRounds;
+    var accCacheMin=Math.round((r.accountRankCacheMs==null?600000:r.accountRankCacheMs)/60000);
     var demote=r.demoteOnError!==false;
     var rowStyle='display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap';
     var inp='width:64px;background:rgba(255,255,255,.06);border:1px solid var(--line-2);'
@@ -7106,6 +7108,20 @@ if(CHANNELS.length){
           +'title="上游说「排队中」时最多等多久，超过就报超时换下一个渠道。0 = 不等，立刻换" '
           +'onchange="window.setRouteQueueWait('+ci+',this.value)">'
         +'<span style="'+hint+'">秒 · 0 = 不等，立刻换 · 默认 20 秒</span></div>'
+      /* 账号级固定锁轮（2026-12-26 用户需求：固定用同一个号若干轮再换，保上下文缓存） */
+      +'<div style="'+rowStyle+'">'
+        +'<span class="rt-act" style="cursor:default">账号固定轮数</span>'
+        +'<input type="number" min="0" max="50" step="1" value="'+accLockR+'" style="'+inp+'" '
+          +'title="同一渠道内选中某账号后固定用它跑满几轮再按临期换号。0 = 不锁（每轮都按临期换）。报错/限流立即换号不受此限制" '
+          +'onchange="window.setRouteAccountLockRounds('+ci+',this.value)">'
+        +'<span style="'+hint+'">轮 · 0 = 不锁定 · 默认 3 轮（报错立即换）</span></div>'
+      /* 账号级排序更新时间 */
+      +'<div style="'+rowStyle+'">'
+        +'<span class="rt-act" style="cursor:default">账号排序更新</span>'
+        +'<input type="number" min="0" max="60" step="1" value="'+accCacheMin+'" style="'+inp+'" '
+          +'title="渠道内账号的临期先后顺序多久重算一次；期间沿用上次顺序避免来回跳。0 = 每次重排" '
+          +'onchange="window.setRouteAccountRankCache('+ci+',this.value)">'
+        +'<span style="'+hint+'">分钟 · 0 = 每轮重排 · 默认 10 分钟</span></div>'
       /* 报错排后 */
       +'<div style="'+rowStyle+'">'
         +'<span class="rt-act" style="cursor:default">报错排后</span>'
@@ -7117,7 +7133,7 @@ if(CHANNELS.length){
       +'<div style="display:flex;align-items:center;gap:8px;margin-top:12px">'
         +'<span class="cbtn" style="padding:6px 10px;font-size:12px" onclick="window.resetRouteAdv('+ci+')">'
           +'<span class="material-icons" style="font-size:15px;vertical-align:-3px">restart_alt</span> 恢复默认</span>'
-        +'<span style="'+hint+'">五项全部回到推荐值（首字 20 秒 / 排队 120 秒 / 缓存 10 分钟 / 锁 3 轮 / 报错排后开）</span></div>'
+        +'<span style="'+hint+'">恢复全部默认（首字 20/60 秒 · 排队 20 秒 · 渠道锁 3 轮 · 账号锁 3 轮 · 缓存 10 分钟 · 报错排后）</span></div>'
       +'</div>';
   };
 
@@ -7130,6 +7146,18 @@ if(CHANNELS.length){
     toast('「'+r.name+'」'+okMsg);
   };
 
+  window.setRouteAccountLockRounds=function(ci,value){
+    var n=Number(value);
+    if(!Number.isFinite(n) || n<0 || n>50){ toast('请填 0–50 轮'); render(); return; }
+    n=Math.round(n);
+    window.__advSave(ci,{accountLockRounds:n}, n===0?'账号级不锁轮（每轮按临期选号）':('账号级固定用同一账号 '+n+' 轮再按临期换'));
+  };
+  window.setRouteAccountRankCache=function(ci,value){
+    var mins=Number(value);
+    if(!Number.isFinite(mins) || mins<0 || mins>60){ toast('请填 0–60 分钟'); render(); return; }
+    var ms=mins===0?0:Math.round(mins*60000);
+    window.__advSave(ci,{accountRankCacheMs:ms}, ms===0?'账号临期顺序改为每次重排':('账号临期排序 '+mins+' 分钟更新一次'));
+  };
   window.setRouteRankCache=function(ci,value){
     var mins=Number(value);
     if(!Number.isFinite(mins) || mins<0 || mins>60){ toast('请填 0–60 分钟'); render(); return; }
@@ -7148,8 +7176,8 @@ if(CHANNELS.length){
    */
   window.resetRouteAdv=function(ci){
     var r=ROUTES[ci]; if(!r) return;
-    var dft={firstTokenTimeoutMs:20000, channelTimeoutMs:60000, rankCacheMs:600000, lockRounds:3, demoteOnError:true, queueWaitTimeoutMs:20000};
-    window.__advSave(ci,dft,'已恢复默认（账号级 20 秒 · 渠道级 60 秒 · 排队 20 秒 · 缓存 10 分钟 · 锁 3 轮 · 报错排后开）');
+    var dft={firstTokenTimeoutMs:20000, channelTimeoutMs:60000, rankCacheMs:600000, lockRounds:3, demoteOnError:true, queueWaitTimeoutMs:20000, accountLockRounds:3, accountRankCacheMs:600000};
+    window.__advSave(ci,dft,'已恢复默认（账号固定 3 轮 · 排队 20 秒 · 缓存 10 分钟 · 报错排后开）');
   };
 
   window.setRouteLockRounds=function(ci,value){

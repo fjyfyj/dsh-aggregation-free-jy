@@ -1,3 +1,6 @@
+import { mkdtempSync as __mk } from 'node:fs';
+import { tmpdir as __tmp } from 'node:os';
+process.env.DSH_HOME = __mk(__tmp() + '/jy-test-dsh-home-'); // 强制隔离测试数据目录，绝禁写入真实用户目录
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -51,7 +54,8 @@ const spawnOk = (cmd, args, opts) => {
     setImmediate(() => child.emit('close', 0));
     return child;
 };
-const res = await installUpdate({ fetchImpl: okFetch, profileDir: dir, spawnImpl: spawnOk, timeoutMs: 5000 });
+const mockTgzOk = async () => ({ ok: false, error: 'mock 跳过 tgz 走 pnpm' });
+const res = await installUpdate({ fetchImpl: okFetch, profileDir: dir, spawnImpl: spawnOk, timeoutMs: 5000, downloadImpl: mockTgzOk });
 assert.equal(res.ok, true);
 assert.equal(res.version, '9.9.9');
 assert.equal(res.restartRequired, true);
@@ -72,7 +76,7 @@ const spawnFail = () => {
     setImmediate(() => child.emit('close', 1));
     return child;
 };
-const bad = await installUpdate({ fetchImpl: okFetch, profileDir: dir2, spawnImpl: spawnFail, timeoutMs: 5000 });
+const bad = await installUpdate({ fetchImpl: okFetch, profileDir: dir2, spawnImpl: spawnFail, timeoutMs: 5000, downloadImpl: mockTgzOk });
 assert.equal(bad.ok, false);
 assert.match(bad.error, /已回滚/);
 assert.equal(readFileSync(join(dir2, 'package.json'), 'utf-8'), original);
@@ -114,10 +118,10 @@ console.log('✓ update-check：semver / 检查 / 一键更新 / 回滚 / profil
         return child;
     };
     const [a, b] = await Promise.all([
-        installUpdate({ fetchImpl: okFetch, profileDir: d3, spawnImpl: slowSpawn, timeoutMs: 5000 }),
-        installUpdate({ fetchImpl: okFetch, profileDir: d3, spawnImpl: slowSpawn, timeoutMs: 5000 }),
+        installUpdate({ fetchImpl: okFetch, profileDir: d3, spawnImpl: slowSpawn, timeoutMs: 5000, downloadImpl: mockTgzOk }),
+        installUpdate({ fetchImpl: okFetch, profileDir: d3, spawnImpl: slowSpawn, timeoutMs: 5000, downloadImpl: mockTgzOk }),
     ]);
-    assert.equal(spawns, 1, '并发调用只能跑一次 pnpm');
+    assert.equal(spawns, 1, '并发调用只能跑一次安装');
     assert.deepEqual(a, b, '并发调用应共用同一个结果');
 }
 
@@ -139,7 +143,7 @@ console.log('✓ update-check 并发保护：同一时刻只允许一次安装')
         return child;
     };
     for (let i = 0; i < 6; i += 1) {
-        await installUpdate({ fetchImpl: okFetch, profileDir: d4, spawnImpl: spawnOk2, timeoutMs: 5000 });
+        await installUpdate({ fetchImpl: okFetch, profileDir: d4, spawnImpl: spawnOk2, timeoutMs: 5000, downloadImpl: mockTgzOk });
     }
     const baks = rd(d4).filter((n) => n.startsWith('package.json.bak-update-'));
     assert.ok(baks.length <= 3, `备份应只留 3 份，实际 ${String(baks.length)} 份`);

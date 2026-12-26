@@ -1,3 +1,6 @@
+import { mkdtempSync as __mk } from 'node:fs';
+import { tmpdir as __tmp } from 'node:os';
+process.env.DSH_HOME = __mk(__tmp() + '/jy-test-dsh-home-'); // 强制隔离测试数据目录，绝禁写入真实用户目录
 // 通知弹窗守卫：更新提醒（附简介）/ 更新后简介（只弹一次）/ 投递公告（只弹一次）
 // 2026-12-24 用户明确要求：
 //   · 更新提醒里加新版本修改内容的简便介绍；

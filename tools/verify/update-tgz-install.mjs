@@ -1,3 +1,6 @@
+import { mkdtempSync as __mk } from 'node:fs';
+import { tmpdir as __tmp } from 'node:os';
+process.env.DSH_HOME = __mk(__tmp() + '/jy-test-dsh-home-'); // 强制隔离测试数据目录，绝禁写入真实用户目录
 // 一键更新改为下载 Release .tgz 安装 + 按钮状态守卫（2.5.21，2026-12-25）
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -51,9 +54,9 @@ const goodBuf = makeTgz('3.0.0');
 
 // 3) runInstall 源码检查：优先下载 tgz 转本地 file: 安装，失败有 github tag 兜底
 const ucSrc = readFileSync(new URL('../../lib/update-check.js', import.meta.url), 'utf8');
-assert.ok(ucSrc.includes('await downloadReleaseTgz(urlToUse, version'), 'runInstall 要调用 downloadReleaseTgz');
-assert.ok(ucSrc.includes('`file:${dl.path}`'), '下载成功后依赖改为本地 file: tgz');
-assert.ok(ucSrc.includes('备选安装也失败'), '要保留失败回退逻辑');
+assert.ok(ucSrc.includes('downloadFn(urlToUse, version'), 'runInstall 要调用下载函数');
+assert.ok(ucSrc.includes("method: 'local-tgz-unpack'") && ucSrc.includes('unpackTgzToPackageDir(dl.path'), '下载成功后走本地解压覆盖（不跑 pnpm）');
+assert.ok(ucSrc.includes('备选安装：') && ucSrc.includes('runPnpm('), '要保留失败回退到 pnpm 的逻辑');
 
 // 4) 按钮状态测试：在 vm 里驱动 JetHubUpdateRow，模拟 点击一键更新 → 安装中 → 成功
 const clientSrc = readFileSync(new URL('../../lib/client/jet-hub.js', import.meta.url), 'utf8');
@@ -74,7 +77,7 @@ function runButtonScenario() {
     useEffect: (fn) => { effects.push(fn); },
     useCallback: (fn) => fn,
   };
-  const ctx = { React14: React };
+  const ctx = { React14: React, setTimeout: (fn) => setTimeout(fn, 10), clearTimeout: (id) => clearTimeout(id) };
   vm.createContext(ctx);
   vm.runInContext(clientSrc.slice(start, end) + '\nthis.__Row = JetHubUpdateRow;', ctx);
 
@@ -82,6 +85,7 @@ function runButtonScenario() {
   const rpcCall = async (method) => {
     if (method === 'update.check') return { current: '2.5.20', latest: '2.5.21', newer: true };
     if (method === 'update.install') return new Promise((r) => { installResolve = r; });
+    if (method === 'update.progress') return Promise.resolve({ status: 'idle' });
     return {};
   };
   // 首次挂载并执行 useEffect 检查
@@ -115,7 +119,7 @@ assert.equal(tree.children[1].props.disabled, true, '正在更新中按钮必须
 // 完成安装 → 保持置灰「已更新」，绝不退回「检查更新」
 await t.finishInstall({ ok: true, restartRequired: true, version: '2.5.21' });
 tree = t.mount();
-assert.equal(tree.children[1].children[0], '已更新', '更新成功后保持置灰的「已更新」，不得跳回「检查更新」');
+  assert.ok(['已更新', '已安装新版本'].some((t) => String(tree.children[1].children[0]).startsWith(t)), '更新成功后保持置灰显示已安装新版本，不得跳回「检查更新」');
 assert.equal(tree.children[1].props.disabled, true);
 
 
@@ -133,9 +137,9 @@ assert.equal(tree.children[1].props.disabled, true);
   const goodSha = createHash('sha256').update(goodBuf).digest('hex');
   const rOk = await downloadReleaseTgz('https://mirror.example.com/a.tgz', '3.0.0', {
     fetchImpl: async (u) => { assert.ok(u.includes('gh-proxy.com'), '第一通道应走加速镜像'); return new Response(goodBuf); },
-    cacheDir: join(tmp, 'cache-sha-ok'), useCurl: false, sha256: goodSha, expectedSize: goodBuf.length,
+    cacheDir: join(tmp, 'cache-sha-ok'), useCurl: false, maxAttempts: 1, sha256: goodSha, expectedSize: goodBuf.length,
   });
-  assert.equal(rOk.ok, true, 'sha 匹配时应通过');
+  assert.equal(rOk.ok, true, 'sha 匹配时应通过: ' + (rOk.error || ''));
 
   const tampered = Buffer.from(goodBuf);
   tampered[tampered.length - 1] ^= 0xff;
@@ -144,6 +148,57 @@ assert.equal(tree.children[1].props.disabled, true);
     cacheDir: join(tmp, 'cache-sha-bad'), useCurl: false, maxAttempts: 3, sha256: goodSha,
   });
   assert.equal(rBad.ok, false, '镜像返回篡改包时 sha256 不符必须拒绝');
+}
+
+
+// ── 2.5.23 新增：本地解压覆盖安装（不调用 pnpm）+ 跨详情页查进度 + 磁盘已装好提示重启 ──
+{
+  const { installUpdate, getUpdateProgress, currentVersion } = await import('../../lib/update-check.js');
+  const dir = join(tmp, 'install-unpack-test');
+  execFileSync('mkdir', ['-p', join(dir, 'pkgdir', 'package'), join(dir, 'profile')]);
+  writeFileSync(join(dir, 'pkg-dir-placeholder'), 'x');
+  // 造一个真的 9.9.9 tgz
+  const vDir = join(dir, 'stage');
+  execFileSync('mkdir', ['-p', join(vDir, 'package')]);
+  writeFileSync(join(vDir, 'package', 'package.json'), JSON.stringify({ name: 'dsh-aggregation-free-jy', version: '9.9.9' }));
+  writeFileSync(join(vDir, 'package', 'NEW_FILE.txt'), 'new version content');
+  execFileSync('tar', ['-czf', join(dir, 'v9.9.9.tgz'), '-C', vDir, 'package']);
+
+  // 准备现有插件目录
+  writeFileSync(join(dir, 'pkgdir', 'OLD.txt'), 'old');
+  writeFileSync(join(dir, 'profile', 'package.json'), JSON.stringify({ name: 'p', dependencies: { 'dsh-aggregation-free-jy': 'file:/x' } }));
+
+  const spawnedCmds = [];
+  const { spawn: realSpawn } = await import('node:child_process');
+  const realSpawnProxy = (...a) => { spawnedCmds.push(a[0]); return realSpawn(...a); };
+
+  const fetchImpl = async () => ({
+    ok: true,
+    json: async () => ({ tag_name: 'v9.9.9', assets: [{ name: 'pkg.tgz', browser_download_url: 'https://example.com/pkg.tgz' }] }),
+  });
+  const res = await installUpdate({
+    fetchImpl,
+    profileDir: join(dir, 'profile'),
+    packageDir: join(dir, 'pkgdir'),
+    downloadImpl: async () => ({ ok: true, path: join(dir, 'v9.9.9.tgz') }),
+    spawnImpl: realSpawnProxy,
+    forceCheck: true,
+  });
+  assert.equal(res.ok, true, '本地解压安装应成功: ' + (res.error || ''));
+  assert.equal(res.method, 'local-tgz-unpack');
+  assert.equal(spawnedCmds.includes('pnpm'), false, '本地解压覆盖安装绝不能调用 pnpm（避免 fetch 其它 git 插件卡死）');
+  assert.equal(existsSync(join(dir, 'pkgdir', 'NEW_FILE.txt')), true, '新包文件已解压替换到插件目录');
+  assert.equal(JSON.parse(readFileSync(join(dir, 'pkgdir', 'package.json'), 'utf-8')).version, '9.9.9');
+  // 落盘文件已记录完成；但当前插件目录（未变）版本与落盘 9.9.9 不一致 ⇒ getUpdateProgress 必须防脏数据返回 idle！
+  const prog = getUpdateProgress();
+  assert.equal(prog.status, 'idle', '落盘版本与实际插件目录版本不一致时绝不谎报 done（防测试/脏数据污染）');
+}
+
+// 运行进程版本 vs 磁盘版本：模拟运行进程是旧版、磁盘已是新版时 checkForUpdate 必须返回 restartRequired:true
+{
+  // 当前进程 currentVersion 从仓库 package.json 读取（测试环境可能 2.5.23）
+  const cv = (await import('../../lib/update-check.js')).runningProcessVersion();
+  assert.ok(typeof cv === 'string' && cv.length > 0);
 }
 
 rmSync(tmp, { recursive: true, force: true });

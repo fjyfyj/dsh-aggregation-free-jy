@@ -67,7 +67,8 @@ const client = readFileSync(new URL('../../lib/client/jet-hub.js', import.meta.u
   const at = client.indexOf('const refreshAll = async () =>');
   assert.ok(at > 0, '应能定位 refreshAll');
   const slice = client.slice(at, at + 2000);
-  assert.match(slice, /readPool\(\{ force: true \}\)/, '刷新要走 force 的全池读数');
+  // 2026-12-26 起允许附带 `currentOnly: true`（只真拉当前渠道、不卡全池 25 秒预算），force:true 语义不变
+  assert.match(slice, /readPool\(\{ force: true(?:,[^}]*)?\}/, '刷新要走 force 读数（可限当前渠道）');
   assert.match(slice, /read\.current\(\)/, '刷新后必须重读徽标（折叠态数字的来源）');
 }
 
