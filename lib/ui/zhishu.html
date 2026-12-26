@@ -239,10 +239,12 @@ body{
 .plot.bipolar{border-left-color:transparent;border-bottom-color:transparent}
 .gl{position:absolute;left:0;right:0;height:1px;background:rgba(255,255,255,.045);pointer-events:none}
 .gl.zero{background:rgba(170,192,228,.26)}
-.bars{position:absolute;inset:0;pointer-events:none}
-.bar-col{position:absolute;top:0;bottom:0}
-/* 柱子统一四角圆角：蓝柱顶部亮青 → 0 线处深海蓝；红柱 0 线处暗玫红 → 底端亮珊瑚粉 */
-.bar-col b{position:absolute;left:0;right:0;margin:0 auto;width:68%;max-width:28px;padding:0;display:block;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* 事件统一交给整片 .bars 接收（整槽宽可点可长按，跨柱滑动 pointermove 不中断）；
+   内部装饰层 .bar-col / b 一律 pointer-events:none，绝不挡手势 */
+.bars{position:absolute;inset:0;pointer-events:auto;cursor:pointer;touch-action:pan-y}
+.bar-col{position:absolute;top:0;bottom:0;pointer-events:none}
+/* 柱子统一四角圆角：蓝柱亮青端 → 0 线半透明；红柱纯珊瑚端 → 0 线半透明 */
+.bar-col b{position:absolute;left:0;right:0;margin:0 auto;width:68%;max-width:28px;padding:0;display:block;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .bar-col b.up{bottom:var(--z,50%);border-radius:5px;
   background:linear-gradient(180deg,#3be8ff 0%,#25d5fa 22%,rgba(46,200,250,.55) 100%);
   box-shadow:0 -1px 8px rgba(56,224,255,.3)}
@@ -253,8 +255,8 @@ body{
 .x-axis span{flex:1;min-width:2px;text-align:center;font-size:9px;color:var(--txt-3);white-space:nowrap}
 /* 柱子长按浮层 */
 .bar-col b{transition:height .5s cubic-bezier(.2,.8,.2,1)}
-.bar-col b.sel.up{background:linear-gradient(180deg,#f5c451,#b8862a);box-shadow:0 0 10px rgba(245,196,81,.3)}
-.bar-col b.sel.down{background:linear-gradient(180deg,#b8862a,#f5c451);box-shadow:0 0 10px rgba(245,196,81,.3)}
+.bar-col.sel b.up,.bar-col b.sel.up{background:linear-gradient(180deg,#ffd66b 0%,#f5c451 35%,rgba(245,196,81,.55) 100%);box-shadow:0 -1px 10px rgba(245,196,81,.45)}
+.bar-col.sel b.down,.bar-col b.sel.down{background:linear-gradient(0deg,#ffd66b 0%,#f5c451 35%,rgba(245,196,81,.55) 100%);box-shadow:0 1px 10px rgba(245,196,81,.45)}
 .chart-tip{
   position:absolute;z-index:6;min-width:92px;padding:7px 10px;border-radius:10px;
   background:rgba(10,16,30,.96);border:1px solid var(--line-2);
@@ -3189,6 +3191,7 @@ function fmtTok(v){
   var plot=$('plot');
   /* 点柱子 → 该日数据上总览 */
   $('bars').addEventListener('click',function(e){
+    if(window.__chartSuppressClick){ window.__chartSuppressClick=false; return; }
     var i=tipIndexAt(e.clientX);
     if(i>=0&&chartCtx.arr.length) selectDay(chartCtx.a+i);
   });
@@ -3250,14 +3253,14 @@ function fmtTok(v){
     var barsEl=$('bars'),holding=false,hideT=null,tipT=null,moved=false,downX=0;
     function clearAll(){clearTimeout(hideT);clearTimeout(tipT);}
     barsEl.addEventListener('pointerdown',function(e){
-      holding=true;moved=false;downX=e.clientX;clearAll();
+      holding=true;moved=false;downX=e.clientX;window.__chartSuppressClick=false;clearAll();
       /* 只在真的按住 260ms 才出浮层，轻点选日期时不会闪一下 */
-      tipT=setTimeout(function(){ if(holding&&!moved) showTip(tipIndexAt(downX)); },260);
+      tipT=setTimeout(function(){ if(holding&&!moved){ window.__chartSuppressClick=true; showTip(tipIndexAt(downX)); } },260);
     });
     barsEl.addEventListener('pointermove',function(e){
       if(!holding) return;
       if(Math.abs(e.clientX-downX)>8){ moved=true; clearTimeout(tipT); }
-      if(moved) showTip(tipIndexAt(e.clientX));
+      if(moved){ window.__chartSuppressClick=true; showTip(tipIndexAt(e.clientX)); }
     });
     window.addEventListener('pointerup',function(){
       if(!holding) return;
