@@ -365,4 +365,40 @@ function runUi(response) {
   rmSync(d, { recursive: true, force: true });
 }
 
-console.log('update-open-notice ✓ 更新提醒带简介 / 更新后简介只弹一次 / 公告只弹一次（跨实例重启验证）全部通过');
+// ── 专项：版本回退（插件目录被 pnpm 按旧 spec 重装回旧版）时绝不弹「已更新到更旧的版本」──
+// 2026-12-29 用户报障：Git 安装的手机偶发「跳回旧版 + 同屏弹 2.5.23 与 2.5.25 两个提示」。
+{
+  const d = mkdtempSync(join(tmpdir(), 'notice-revert-'));
+  const fs = await import('node:fs');
+  const mk = async () => createNoticeCenter({ logger: { warn() {} } }, { dataDir: d });
+  const statePath = async () => { const c = await mk(); await c.getNotices(null); return c._statePath; };
+  const setNotified = async (v) => {
+    const p = await statePath();
+    const st = JSON.parse(fs.readFileSync(p, 'utf8'));
+    st.lastSeenVersion = v; st.lastNotifiedVersion = v;
+    fs.writeFileSync(p, JSON.stringify(st));
+  };
+
+  // 已通知版本比当前磁盘版本更新（回退场景）⇒ 不得弹「已更新到旧版」
+  await setNotified('2.5.99');
+  const c1 = await mk();
+  assert.equal((await c1.getNotices(null)).pendingVersion, null, '版本回退时绝不拿更旧的磁盘版本号弹「已更新」');
+
+  // 已通知版本 == 当前版本 ⇒ 不弹（用当前版本号，避免硬编码随发版过期）
+  await setNotified(currentVersion());
+  const c2 = await mk();
+  assert.equal((await c2.getNotices(null)).pendingVersion, null, '已通知版本与当前一致不弹');
+
+  // 正常前向升级（已通知 < 当前）⇒ 弹一次当前版本
+  await setNotified('2.5.0');
+  const c3 = await mk();
+  assert.equal((await c3.getNotices(null)).pendingVersion?.version, currentVersion(), '前向升级才弹当前版本简介');
+
+  // 回退后用户重新更新到新版本：已通知 2.5.99 仍压着 ⇒ 等真正升过 2.5.99 才弹
+  await setNotified('2.5.99');
+  const c4 = await mk();
+  assert.equal((await c4.getNotices(null)).pendingVersion, null);
+  rmSync(d, { recursive: true, force: true });
+}
+
+console.log('update-open-notice ✓ 更新提醒带简介 / 更新后简介只弹一次 / 公告只弹一次（跨实例重启验证）+ 版本回退不误弹 全部通过');

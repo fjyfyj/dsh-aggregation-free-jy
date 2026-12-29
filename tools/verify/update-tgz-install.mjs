@@ -166,7 +166,7 @@ assert.equal(tree.children[1].props.disabled, true);
 
   // 准备现有插件目录
   writeFileSync(join(dir, 'pkgdir', 'OLD.txt'), 'old');
-  writeFileSync(join(dir, 'profile', 'package.json'), JSON.stringify({ name: 'p', dependencies: { 'dsh-aggregation-free-jy': 'file:/x' } }));
+  writeFileSync(join(dir, 'profile', 'package.json'), JSON.stringify({ name: 'p', dependencies: { 'dsh-aggregation-free-jy': 'github:fjyfyj/dsh-aggregation-free-jy#v2.5.23' } }));
 
   const spawnedCmds = [];
   const { spawn: realSpawn } = await import('node:child_process');
@@ -189,6 +189,11 @@ assert.equal(tree.children[1].props.disabled, true);
   assert.equal(spawnedCmds.includes('pnpm'), false, '本地解压覆盖安装绝不能调用 pnpm（避免 fetch 其它 git 插件卡死）');
   assert.equal(existsSync(join(dir, 'pkgdir', 'NEW_FILE.txt')), true, '新包文件已解压替换到插件目录');
   assert.equal(JSON.parse(readFileSync(join(dir, 'pkgdir', 'package.json'), 'utf-8')).version, '9.9.9');
+  // ★ 依赖 spec 必须同步升到新版本（2026-12-29 用户报障：Git 安装的手机更新后被 pnpm 按旧 spec 重装回旧版）
+  const profPkg = JSON.parse(readFileSync(join(dir, 'profile', 'package.json'), 'utf-8'));
+  assert.equal(profPkg.dependencies['dsh-aggregation-free-jy'], 'github:fjyfyj/dsh-aggregation-free-jy#v9.9.9', '依赖 spec 必须同步升到新版本');
+  assert.equal(res.specSynced, true, '应报告依赖 spec 已同步');
+  assert.equal(res.spec, 'github:fjyfyj/dsh-aggregation-free-jy#v9.9.9', '返回值带新 spec');
   // 落盘文件已记录完成；但当前插件目录（未变）版本与落盘 9.9.9 不一致 ⇒ getUpdateProgress 必须防脏数据返回 idle！
   const prog = getUpdateProgress();
   assert.equal(prog.status, 'idle', '落盘版本与实际插件目录版本不一致时绝不谎报 done（防测试/脏数据污染）');
@@ -201,5 +206,59 @@ assert.equal(tree.children[1].props.disabled, true);
   assert.ok(typeof cv === 'string' && cv.length > 0);
 }
 
+// ── 2.5.26 专项：依赖 spec 同步必须保格式 + file:tgz 安装要持久化新包 ──
+{
+  const { installUpdate } = await import('../../lib/update-check.js');
+  const dir2 = join(tmp, 'spec-sync-test');
+  execFileSync('mkdir', ['-p', join(dir2, 'pkgdir', 'package'), join(dir2, 'profile'), join(dir2, 'profile', 'sub')]);
+  // 用户手改过的 package.json：带注释式缩进与多余空行，定点替换必须原样保留
+  const prettyPkg = [
+    '{',
+    '  "name": "p",',
+    '  "dependencies": {',
+    '    "dsh-aggregation-free-jy": "file:/sdcard/Download/DSH-Go/dsh-aggregation-free-jy-2.5.23.tgz",',
+    '    "other": "1.0.0"',
+    '  }',
+    '}',
+    '',
+  ].join('\n');
+  writeFileSync(join(dir2, 'profile', 'package.json'), prettyPkg);
+  writeFileSync(join(dir2, 'pkgdir', 'OLD.txt'), 'old');
+
+  const vDir = join(dir2, 'stage');
+  execFileSync('mkdir', ['-p', join(vDir, 'package')]);
+  writeFileSync(join(vDir, 'package', 'package.json'), JSON.stringify({ name: 'dsh-aggregation-free-jy', version: '9.9.9' }));
+  writeFileSync(join(vDir, 'package', 'NEW.txt'), 'new');
+  const tgz = join(dir2, 'v9.9.9.tgz');
+  execFileSync('tar', ['-czf', tgz, '-C', vDir, 'package']);
+
+  const fetchImpl = async () => ({ ok: true, json: async () => ({ tag_name: 'v9.9.9', assets: [{ name: 'pkg.tgz', browser_download_url: 'https://example.com/pkg.tgz' }] }) });
+  const { spawn: sp2 } = await import('node:child_process');
+  const res2 = await installUpdate({
+    fetchImpl,
+    profileDir: join(dir2, 'profile'),
+    packageDir: join(dir2, 'pkgdir'),
+    downloadImpl: async () => ({ ok: true, path: tgz }),
+    spawnImpl: (...a) => sp2(...a),
+    forceCheck: true,
+  });
+  assert.equal(res2.ok, true, 'file:tgz 安装应成功: ' + (res2.error || ''));
+  const afterText = readFileSync(join(dir2, 'profile', 'package.json'), 'utf-8');
+  assert.equal(afterText, [
+    '{',
+    '  "name": "p",',
+    '  "dependencies": {',
+    '    "dsh-aggregation-free-jy": "file:' + res2.spec.replace('file:', '') + '",',
+    '    "other": "1.0.0"',
+    '  }',
+    '}',
+    '',
+  ].join('\n'), '只改本插件那一行的 spec（指向持久化新包），其余格式与内容原样保留');
+  const prof2 = JSON.parse(afterText);
+  assert.equal(prof2.dependencies['dsh-aggregation-free-jy'], res2.spec, 'spec 与返回值一致');
+  assert.match(prof2.dependencies['dsh-aggregation-free-jy'], /^file:.*dsh-aggregation-free-jy-9\.9\.9\.tgz$/, 'file: spec 指向持久化的新包');
+  assert.equal(existsSync(prof2.dependencies['dsh-aggregation-free-jy'].replace('file:', '')), true, '持久化的新包真实存在，后续 pnpm 不会再拉旧包');
+}
+
 rmSync(tmp, { recursive: true, force: true });
-console.log('update-tgz-install ✓ tgz 下载重试/版本校验/安装回退 + 按钮「正在更新中…/已更新」置灰状态全部通过');
+console.log('update-tgz-install ✓ tgz 下载重试/版本校验/安装回退 + 按钮「正在更新中…/已更新」置灰状态 + 依赖 spec 同步全部通过');
