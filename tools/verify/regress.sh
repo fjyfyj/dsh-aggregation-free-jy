@@ -111,6 +111,22 @@ case "$lout" in *✓*) say "login-notice.mjs（授权结果提示）" "✓";; *)
 # 高级模式界面契约：收起≠作废 / 首字超时并入 / 恢复默认 / 真测上限 24。
 avout=$(timeout 30 node "$JY/tools/verify/route-adv-ui.mjs" 2>&1 | tail -1)
 case "$avout" in *✓*) say "route-adv-ui.mjs（高级模式界面）" "✓";; *) say "route-adv-ui.mjs（高级模式界面）" "✗ $avout"; fail=1;; esac
+# 链路底部黄字提醒：最高/最低上下文与「以最低为准」+ 改参数的指路（用户 2026-12-29）。
+# ⚠️ 这两条**按退出码判**，不看输出里有没有 ✓（审查发现，2026-12-30）：
+#    原写法是 `case "$out" in *✓*)`，一个「先打印 ✓ 再 exit 1」的假测试会被判成通过。
+#    同时把 `tail -1` 换成 `tail -3`：只取最后一行会把断言原文吃掉，
+#    失败时只剩「Node.js v24.22.3」，排障得手工重跑。
+if ctxout=$(timeout 30 node "$JY/tools/verify/route-ctx-hint.mjs" 2>&1); then
+  say "route-ctx-hint.mjs（链路上下文提醒）" "✓"
+else
+  say "route-ctx-hint.mjs（链路上下文提醒）" "✗"; printf '%s\n' "$ctxout" | tail -3; fail=1
+fi
+# 渠道数据缓存：重进页面秒开（用户 2026-12-29）。
+if chc=$(timeout 30 node "$JY/tools/verify/ch-cache.mjs" 2>&1); then
+  say "ch-cache.mjs（渠道数据缓存）" "✓"
+else
+  say "ch-cache.mjs（渠道数据缓存）" "✗"; printf '%s\n' "$chc" | tail -3; fail=1
+fi
 # 四项报障回归（肖恩余额显示 / xlh 余额低标签 / 局域网假数据 / 时间线文案）。
 af2out=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 30 node dsh-providers-jy/tools/verify/aug-fixes.mjs 2>&1 | tail -1)
 case "$af2out" in *✓*) say "aug-fixes.mjs（四项报障）" "✓";; *) say "aug-fixes.mjs（四项报障）" "✗ $af2out"; fail=1;; esac

@@ -818,6 +818,11 @@ html.sheet-open,html.sheet-open body{overflow:hidden!important;overscroll-behavi
 .rt-cap i{font-style:normal;font-size:9.5px;line-height:1;padding:2px 5px;border-radius:5px;
   background:rgba(76,141,255,.16);color:#9dc0ff;border:1px solid rgba(120,170,255,.28)}
 .rt-cap i.capx{background:rgba(255,255,255,.05);color:var(--txt-3);border-color:var(--line)}
+/* 链路上下文提醒（用户 2026-12-29 要求）：展开后链路最下面一段黄字，
+   说清最高 / 最低上下文、以最低为准、要改点该模型右侧的调节键。 */
+.rt-ctxhint{margin-top:9px;padding:7px 9px;border-radius:9px;font-size:10.5px;line-height:1.55;
+  color:#ffe08a;background:rgba(250,204,21,.09);border:1px solid rgba(250,204,21,.24);
+  word-break:break-word;text-wrap:pretty}
 .rt-h{display:flex;align-items:center;gap:9px}
 .rt-n{flex:1;min-width:0}
 .rt-n b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -5916,16 +5921,40 @@ if(CHANNELS.length){
      */
     if(pickerOpen()){ pendingRender=true; return; }
     pendingRender=false;
-    /* 链路整体能力汇总（routeCapSummary）依赖 window.CAP / window.CAP_TESTED，
-       而这两个缓存只在「展开链路时懒探」填充。若用户改了成员（增删/换模型），
-       汇总必须跟着变 —— 故这里对**所有展开的链路**补探缺失的步骤。
-       ⚠️ 只补探未探过的（`probeRoute` 内部有 `CAP_BUSY` 去重），不会重复发请求。 */
+    /* 链路整体能力汇总（routeCapSummary）与卡片头部的上下文提醒（routeCtxHint）
+       都依赖 window.CAP —— 而它只在渲染时按需补探。**所有链路**（不只是展开的）
+       都要有数，否则收起状态只能显示「上下文未知」（用户 2026-12-30 报障）。
+       ⚠️ 只补探缺失 / 失败冷却已过的（`probeRoute` 内部有 `CAP_BUSY` 去重），不会重复发请求。 */
     if(window.probeRoute && !window.__CAP_PROBING){
       ROUTES.forEach(function(r){
         if(!r.steps || !r.steps.length) return;
+        /* ⚠️ **不再要求「展开」**（用户 2026-12-30 报障）：提示已经挪到卡片头部，
+           收起时也要有数。所有链路一进页面就探测（后端零请求、走适配器缓存）。 */
         var key=r.id||r.name;
-        if(!window.ROUTE_OPEN || !window.ROUTE_OPEN[key]) return;
-        var todo=r.steps.filter(function(st){ var k=st.ch+'/'+st.m; return !window.CAP || !window.CAP[k]; });
+        /* ⚠️⚠️ **失败过的也要重试，否则一条链永远「能力待测」**（2026-12-29 用户报障：
+           Kimi 链三个成员全显示「未知 / 纯文本」、底部黄字也不出现）。
+           根因：`capabilityOf` 解析失败时写进 CAP 的是 `{resolved:false}` 占位，
+           而这里的判据是「CAP 里没有这一项」—— 占位也算「有了」，于是**永不重试**，
+           一次瞬时失败就固化成永久「能力待测」。这正好踩在本仓「不得把瞬时故障
+           固化成持续状态」那条红线上。
+           修法：失败项按 30 秒冷却重试（与后端 `capabilityFailureCache` 的 TTL 对齐），
+           成功项不重试；冷却表 `CAP_RETRY_AT` 随 CAP 一起清。 */
+        var nowMs = Date.now();
+        var todo=r.steps.filter(function(st){
+          var k=st.ch+'/'+st.m;
+          /* ⚠️ 正在探测中的跳过：否则 probeRoute 内部按 CAP_BUSY 过滤成空列表后
+             立刻回调 done → __rerenderRoutes → 又算出同一批 todo ⇒ **死循环**。
+             （全链路预探测后这条路径每次进页面都会走，必须挡住。） */
+          if(window.CAP_BUSY && window.CAP_BUSY[k]) return false;
+          var cp=window.CAP && window.CAP[k];
+          /* 没有结果时也看冷却（整体失败 / 后端少返回时由 probeRoute 写）。
+             否则整轮失败后冷却形同虚设，每次重画都重打一轮。 */
+          if(!cp || cp.resolved === false){
+            var at=(window.CAP_RETRY_AT && window.CAP_RETRY_AT[k]) || 0;
+            return (nowMs - at) > 30000;
+          }
+          return false;
+        });
         if(!todo.length) return;
         window.probeRoute(todo, function(){ if(window.__rerenderRoutes) window.__rerenderRoutes(); });
       });
@@ -6027,6 +6056,10 @@ if(CHANNELS.length){
            能干什么」——识图 / 可调思考 / 上下文交集。必须**跟随成员变化**（成员增删、
            能力重测、参数修改后都要更新），不能是一次性静态值。 */
         +'<div class="rt-cap">'+routeCapSummary(r)+'</div>'
+        /* 链路上下文提醒（用户 2026-12-29 要求）：**收起时也要在**（用户 2026-12-30 报障：
+           原先挂在展开区里，收起时整块被隐藏，展开才去探测 ⇒ 永远先显示「上下文未知」）。
+           现在挂在卡片头部下面，并让所有链路**一进页面就探测**，不再等展开。 */
+        +routeCtxHint(r)
         +'<div class="rt-steps"'+(rOpen?'':' style="display:none"')+'>';
       if(!r.steps.length){
         h+='<div class="rt-empty">这条链路还没有模型，点下面「加一步」放模型进来</div>';
@@ -6481,6 +6514,86 @@ if(CHANNELS.length){
    * @param key 该成员的 `渠道/模型` 键（用于查用户是否手动改过参数）。
    *   ⚠️ 必传：窗口标签要区分「目录值」与「用户改的值」，否则用户无法确认自己填的生效了没有。
    */
+  /* 上下文窗口的可读写法：1_000_000 → 1M，512_000 → 512K。 */
+  function fmtCtxWin(v){
+    if(!(v>0)) return '';
+    if(v>=1000000){ var m=v/1000000; return (Math.round(m*10)/10 % 1 === 0 ? Math.round(m) : Math.round(m*10)/10)+'M'; }
+    return Math.round(v/1000)+'K';
+  }
+  /**
+   * 链路上下文推导（唯一口径）。
+   *
+   * 卡片头部那个「Nk 上下文」标签（{@link routeCapSummary}）与底部这行黄字
+   * （{@link routeCtxHint}）**共用这一份**，避免两处各自算、口径分叉。
+   *
+   * 口径：取**所有已声明窗口的最小值**（交集）——链路随时可能回退到窗口最小的那个成员，
+   * 按 1M 声明、真回退到 512K 就会静默撞墙。所以「链路上下文」永远等于**最窄那个成员**的值，
+   * 顺带也就知道是哪个模型给出的（`lo`）。
+   *
+   * 返回 `{known, total, min, minLabel}`；`min` 为 null 表示一个窗口都没拿到。
+   */
+  function routeCtxInfo(r){
+    var info = { known: 0, total: r.steps.length, min: null, minLabel: '' };
+    if(!r.steps || !r.steps.length) return info;
+    /* 同一家渠道在链路里出现多次时（如 loomy 挂 3 个模型），只写渠道名会指不准是哪一行，
+       此时补上模型名；否则只写渠道名，保持简短。 */
+    var chCount = {};
+    r.steps.forEach(function(st){ chCount[st.ch] = (chCount[st.ch]||0) + 1; });
+    r.steps.forEach(function(st){
+      var cap = window.CAP && window.CAP[st.ch+'/'+st.m];
+      var w = cap && cap.contextWindow;
+      if(!(w>0)) return;
+      info.known += 1;
+      if(info.min === null || w < info.min){
+        var c = chOf(st.ch);
+        var nm = (c && c.name) || st.ch;
+        if(chCount[st.ch] > 1){
+          nm += '·' + ((c && c.modelNames && c.modelNames[st.m]) || st.m);
+        }
+        info.min = w;
+        info.minLabel = nm;
+      }
+    });
+    return info;
+  }
+  /**
+   * 链路上下文提醒（用户 2026-12-29 要求；2026-12-30 改版）。
+   *
+   * 放在**卡片头部**（能力汇总标签下面），收起时也在 —— 用户报障「收起时显示上下文未知，
+   * 展开才刷新出来」就是因为原先挂在展开区里。
+   *
+   * 文案（用户 2026-12-30 定案：**只要最低**，最高的去掉）：
+   * - 有窗口：`最低 512K（Raccoon (商汤)）→ 链路按最低为准 · 要改点该模型右侧调节键`
+   * - 全部一致：`上下文 1M（全部成员一致）· 要改点该模型右侧调节键`
+   * - 一个都没拿到：`上下文未知 · 要改点该模型右侧调节键`
+   */
+  function routeCtxHint(r){
+    if(!r.steps || !r.steps.length) return '';
+    var info = routeCtxInfo(r);
+    var tail = ' · 要改点该模型右侧调节键';
+    if(info.min === null) return '<div class="rt-ctxhint">上下文未知'+tail+'</div>';
+    /* ⚠️⚠️ **只有在「全部成员都拿到窗口、且彼此相等」时才写「上下文 X」**（审查发现，2026-12-30）。
+       原判据只比较「已知的那些是否相等」，不知道还有成员未知 ⇒ 链路 [A=1M 已探到, B=未知] 会输出
+       「上下文 1M」，等 B 探出 512K 才跳成「最低 512K」。中间那段时间界面在**声称一个可能偏大的值**，
+       正好踩在用户要防的「按 1M 声明、真回退 512K 撞墙」上。
+       拿到全部窗口且相等 ⇒ 「上下文 X」；否则一律写「最低 X」，并如实标出还有几个成员没数。 */
+    var allKnown = info.known === info.total;
+    var uniform = allKnown;
+    if(uniform){
+      r.steps.forEach(function(st){
+        var cap = window.CAP && window.CAP[st.ch+'/'+st.m];
+        if(!(cap && cap.contextWindow > 0) || cap.contextWindow !== info.min) uniform = false;
+      });
+    }
+    if(uniform){
+      /* 只有一步时「全部成员一致」是句废话，省掉。 */
+      var tag = r.steps.length === 1 ? '' : '（全部成员一致）';
+      return '<div class="rt-ctxhint">上下文 '+fmtCtxWin(info.min)+tag+tail+'</div>';
+    }
+    var unknown = info.total - info.known;
+    return '<div class="rt-ctxhint">最低 '+fmtCtxWin(info.min)+'（'+window.__esc(info.minLabel)
+      +'）'+(unknown > 0 ? ' · 另有 '+unknown+' 个未探到' : ' → 链路按最低为准')+tail+'</div>';
+  }
   /**
    * 链路整体能力汇总：识图 / 可调思考 / 上下文交集。
    *
@@ -6499,7 +6612,7 @@ if(CHANNELS.length){
    */
   function routeCapSummary(r){
     if(!r.steps || r.steps.length === 0) return '';
-    var imageAny = false, reasoningAny = false, minWindow = null;
+    var imageAny = false, reasoningAny = false;
     r.steps.forEach(function(st){
       var key = st.ch+'/'+st.m;
       var cap = (window.CAP && window.CAP[key]) || null;
@@ -6514,15 +6627,16 @@ if(CHANNELS.length){
       if(tested && tested.reasoning && tested.reasoning.status !== undefined) th = tested.reasoning.status === true;
       else if(cap && cap.resolved !== false && Array.isArray(cap.efforts)) th = cap.efforts.length > 0;
       if(th === true) reasoningAny = true;
-      // 上下文交集：取所有已声明窗口的最小值。
-      if(cap && cap.contextWindow){
-        if(minWindow === null || cap.contextWindow < minWindow) minWindow = cap.contextWindow;
-      }
     });
+    /* ⚠️ 上下文这一格与底部黄字共用 routeCtxInfo（用户 2026-12-30：「直接从那里读取」）。
+       两处各算一遍迟早分叉，这里只保留一份推导。 */
+    var ctx = routeCtxInfo(r);
     var out = '';
     if(imageAny) out += '<i class="capb">可识图</i>';
     if(reasoningAny) out += '<i class="capb">可调思考</i>';
-    if(minWindow !== null) out += '<i class="capx">'+Math.round(minWindow/1000)+'k 上下文</i>';
+    /* 单位与黄字统一（审查建议）：原先这里写 `Math.round(min/1000)+'k'`，
+       1M 显示成 `1000k`，与黄字的 `1M` 不一致，同一件事两个写法。 */
+    if(ctx.min !== null) out += '<i class="capx">'+fmtCtxWin(ctx.min)+' 上下文</i>';
     if(!out) out += '<i class="capx">能力待测</i>';
     return out;
   }
@@ -6575,15 +6689,32 @@ if(CHANNELS.length){
     var todo=items.filter(function(it){ return !window.CAP_BUSY[it.ch+'/'+it.m]; });
     if(!todo.length){ done&&done(); return; }
     todo.forEach(function(it){ window.CAP_BUSY[it.ch+'/'+it.m]=true; });
+    /* ⚠️⚠️ **整体失败也必须进冷却**（审查发现，2026-12-30）：原实现只在单模型成功/失败
+       时写 `CAP[k]`，而**整轮失败**（断网 / 超时 25s / 后端没这个端点回 ok:false）时
+       `CAP[k]` 仍是 `undefined` ⇒ 渲染期判据 `if(!cp) return true` 每次都算「待探测」⇒
+       冷却完全不生效 ⇒ 每进一次页面、每重画一次就打一轮 POST，最长挂 25 秒一只。
+       用户看到的就是「一直在刷新」。这里对被判定为「整轮没拿到结果」的成员统一写冷却。 */
+    var markRetry = function(list){
+      window.CAP_RETRY_AT = window.CAP_RETRY_AT || {};
+      var at = Date.now();
+      (list||[]).forEach(function(it){ window.CAP_RETRY_AT[it.ch+'/'+it.m] = at; });
+    };
     window.dshCall('/models/probe',{method:'POST',body:{
       items: todo.map(function(it){ return {provider:it.ch, model:it.m}; })
     }}).then(function(d){
+      if(d && d.ok === false){ markRetry(todo); return; }
+      var got = {};
       ((d&&d.items)||[]).forEach(function(r){
+        got[r.provider+'/'+r.model] = true;
         window.CAP[r.provider+'/'+r.model]=r;
         delete window.CAP_BUSY[r.provider+'/'+r.model];
       });
-      done&&done();
+      /* 后端少返回了某些成员（部分成功）：它们也该进冷却，否则下一轮又整批重打。 */
+      markRetry(todo.filter(function(it){ return !got[it.ch+'/'+it.m]; }));
     }).catch(function(){
+      markRetry(todo);
+    }).then(function(){
+      /* 无论成败都清 BUSY 再回调：放在 finally 语义里，避免某条分支漏清导致永久跳过。 */
       todo.forEach(function(it){ delete window.CAP_BUSY[it.ch+'/'+it.m]; });
       done&&done();
     });
@@ -9838,7 +9969,82 @@ window.applyChannels = function(arr, options){
   if(window.__rerenderRoutes) window.__rerenderRoutes();
   window.refreshCapLabel && window.refreshCapLabel();
   var sc=document.getElementById('setModelCnt'); if(sc && window.refreshSetCounts) window.refreshSetCounts();
+  /* 完整数据（带模型目录）落地后存一份，下次进页面秒开（见 chCacheSave）。
+     ⚠️ 骨架（skeleton）不存：它没有模型名与目录，存了下次反而要再等一轮。
+     ⚠️ 缓存回放（fromCache）不存：否则每进一次页面都刷新时间戳，
+        接口挂掉时这份旧数据会「永远像刚拉的」。 */
+  if(!(options && options.skeleton) && !(options && options.fromCache)){
+    try{ window.chCacheSave && window.chCacheSave(arr); }catch(e){}
+  }
   return true;
+};
+
+/* ── 渠道数据缓存（用户 2026-12-29 要求：重进插件不要刷新半天）─────────────
+   `GET /channels` 实测 3.4 秒（31 个渠道 + 账号 + 余额 + 目录）。重进页面时
+   整页先空着等它，观感就是「刷新半天」。
+   做法：把**上一份完整响应**存进 localStorage，下次进页面先用它把整页画出来
+   （账号 / 余额 / 模型名全都在），网络回来再整体覆盖 —— 没有新增接口，
+   也不改后端任何缓存语义，纯前端加速。
+
+   取舍：
+   - **只在非手动刷新时回放**：用户点「刷新」要的是准数，这时照旧走加载态。
+   - **身份三元组校验**：`base + hash(deviceKey)` 加 `/settings` 回报的 `dataDir` 二次比对。
+     ⚠️ 只看 `base` 不够（审查发现，2026-12-30）：手机端 base 恒为
+     `http://127.0.0.1:8326/dsh`，换 profile / 换 state 目录 / 重装插件后一个字符都不变，
+     于是会串到上一份工作区的账号与余额。`deviceKey` 也**不能明文落盘** ——
+     它同时是 `/v1/*` 的 Bearer，这里只存哈希。
+   - 有效期 12 小时：再久就不拿出来了，宁可多等一次，也别把昨天的余额当今天。
+   - 写失败（配额满 / 隐私模式）静默：缓存只是加速，不该影响功能。
+   - ⚠️ **链路不进这个缓存**（审查发现，2026-12-30）：`__routesSave` 对 steps 是
+     `PUT /routes/:id/steps` **整体覆盖**。若把旧链路回放成可编辑状态，`/routes` 还没回来
+     或失败时用户动一下链路，就会把旧 steps 全量写回服务端（复活已删步骤、吞掉别处新增）。
+     链路只活在内存（`__memRoutes`），每次都由 `/routes` 校准；它本身是毫秒级。 */
+window.CH_CACHE_KEY = 'dsh.chCache.v1';
+window.CH_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+/* djb2：只用于「是不是同一个引擎」的比对，不是安全哈希。空串返回固定值。 */
+window.chCacheHash = function(text){
+  var str=String(text||'');
+  var h=5381;
+  for(var i=0;i<str.length;i++){ h=((h<<5)+h+str.charCodeAt(i))|0; }
+  return (h>>>0).toString(36);
+};
+/** 缓存身份：网关地址 + 设备 Key 哈希。设备 Key 变了（换引擎/换 profile）就不命中。 */
+window.chCacheId = function(){
+  var base=(window.DSH_API && window.DSH_API.base) || '';
+  var key=(window.DSH_API && window.DSH_API.deviceKey) || '';
+  return base + '|' + window.chCacheHash(key);
+};
+window.chCacheSave = function(arr){
+  if(!arr || !arr.length) return;
+  window.__memChannels = arr;                    /* 本页内存快照（重跑自检时用） */
+  try{
+    localStorage.setItem(window.CH_CACHE_KEY, JSON.stringify({
+      at:Date.now(), id:window.chCacheId(), dataDir:window.__cacheDataDir || '',
+      channels:arr,
+    }));
+  }catch(e){ /* 配额满 / 隐私模式：静默，不影响功能 */ }
+};
+/* 链路只记在内存里（不落盘，理由见本节注释）。 */
+window.chCacheSaveRoutes = function(routes, builtin){
+  window.__memRoutes = routes || null;
+  window.__memBuiltin = builtin || null;
+};
+window.chCacheLoad = function(maxAgeMs){
+  try{
+    var raw=localStorage.getItem(window.CH_CACHE_KEY);
+    if(!raw) return null;
+    var v=JSON.parse(raw);
+    if(!v || !Array.isArray(v.channels) || !v.channels.length) return null;
+    /* 身份不符（换网关 / 换设备 Key / 旧格式没 id）⇒ 不命中，并顺手清掉，
+       免得每次进页面都白解析一份用不上的 87KB。 */
+    if(String(v.id||'') !== window.chCacheId()){ window.chCacheClear(); return null; }
+    if(maxAgeMs && (Date.now()-Number(v.at||0)) > maxAgeMs){ window.chCacheClear(); return null; }
+    return v;
+  }catch(e){ return null; }
+};
+window.chCacheClear = function(){
+  try{ localStorage.removeItem(window.CH_CACHE_KEY); }catch(e){}
+  window.__memChannels = null;
 };
 
 /* 启动时：配了接口就拉真实渠道；没配就留演示的 8 个 */
@@ -10789,9 +10995,41 @@ document.addEventListener('DOMContentLoaded', function(){
     al.innerHTML='<div class="dsh-empty"><b>这个渠道还没有账号</b><p>点上方「添加账号」或右上角「+」，按该渠道的登录方式加一个</p></div>';
   };
 
+  /**
+   * 首次进入页面走这里（用户 2026-12-29 要求：重进插件不要刷新半天）。
+   *
+   * 有缓存 ⇒ **不显示加载态**，直接用上次的完整数据把整页画出来，再后台刷新；
+   * 没缓存 / 缓存过期 / 换了网关地址 ⇒ 照旧走加载态。
+   * ⚠️ 只有「进入页面」用缓存；用户点刷新（`refreshAll` → `bootLive`）绝不回放旧数。
+   */
+  window.bootWithCache = function(){
+    var applied = false;
+    try{
+      if(window.__memChannels && window.__memChannels.length){
+        /* 同一页面生命周期内的再次启动（自检重跑）：用内存那份，不必再解析 localStorage。 */
+        applied = window.applyChannels(window.__memChannels, {fromCache:true});
+        if(applied && window.__memRoutes) window.__feedRoutes && window.__feedRoutes(window.__memRoutes, window.__memBuiltin);
+      }else{
+        var cached = window.chCacheLoad(window.CH_CACHE_MAX_AGE_MS);
+        if(cached){
+          applied = window.applyChannels(cached.channels, {fromCache:true});
+          /* 记下这份数据有多旧：`/channels` 失败时必须在状态条上写出来，
+             否则用户会把几小时前的余额当成准数（审查发现，2026-12-30）。 */
+          if(applied) window.__cacheAgeMs = Math.max(0, Date.now() - Number(cached.at||0));
+        }
+      }
+    }catch(e){ applied = false; }
+    window.__cacheShown = applied;
+    if(!applied) window.uiLoading();
+    return window.bootLive();
+  };
+
   /* ---- 操作后自动刷新（不让用户手动点） ---- */
   window.refreshAll = function(silent){
     if(!window.API_LIVE()) return Promise.resolve([]);
+    /* 手动刷新一律按「准数」走：清掉缓存标志，免得状态条误说「已显示上次数据」 */
+    window.__cacheShown = false;
+    window.__cacheAgeMs = 0;
     if(!silent) toast('正在刷新…');
     return window.bootLive().then(function(fails){
       if(silent && fails && fails.length) toast('刷新有问题：'+fails.join(' / '));
@@ -10875,7 +11113,8 @@ document.addEventListener('DOMContentLoaded', function(){
   window.bootLive = function(fresh){
     var fails=[], done={};
     function fail(k, e){ fails.push(k+((e&&e.code)?('·'+e.code):'')); }
-    setBar('warn','正在加载接口数据…','自检 ›');
+    /* 缓存已由 bootWithCache 画出来了：状态条沿用那句「正在刷新」，别盖回「正在加载」。 */
+    setBar('warn', window.__cacheShown ? '已显示上次数据 · 正在刷新…' : '正在加载接口数据…','自检 ›');
     if(fresh) window.uiLoading();     /* 手动刷新也先进加载态，不闪旧数 */
 
     var t1 = window.dshCall('/stats/overview').then(function(d){ feedOverview(d); done.ov=1; })
@@ -10893,8 +11132,15 @@ document.addEventListener('DOMContentLoaded', function(){
         if(window.CH_AUTH){ arr.forEach(function(c){ if(c.auth) window.CH_AUTH[c.id]=c.auth; }); }
         return true;
       }
+    /* 真实数据一到就复位「正在显示缓存」标志：否则手动刷新时会误报「已显示上次数据」，
+       而且下一次失败时会拿旧的 __cacheAgeMs 当本次的龄期（审查发现，2026-12-30）。 */
+    function cacheSettled(){
+      window.__cacheShown = false;
+      window.__cacheAgeMs = 0;
+    }
     var t2 = window.dshCall('/channels/skeleton').then(function(r){
         if(!applyChannelBatch(r)) throw {code:'SHAPE',msg:'渠道骨架结构不认识'};
+        cacheSettled();
         if(window.uiAccountsEmpty) setT(function(){ window.uiAccountsEmpty(); });
         done.ch=1;   /* 骨架已渲染，首屏不必再等完整目录 */
         /* 后台补模型：完整数据到达后整体覆盖（账号数据与骨架一致，不会闪烁）。 */
@@ -10924,6 +11170,8 @@ document.addEventListener('DOMContentLoaded', function(){
         var arr=(d&&d.routes)||[];
         if(!window.__feedRoutes) throw {code:'SHAPE',msg:'没有链路入口'};
         window.__feedRoutes(arr, d&&d.builtin); done.rt=1;
+        /* 顺带记下链路，跟渠道一起进缓存（见 chCacheSaveRoutes 的注释）。 */
+        if(window.chCacheSaveRoutes) window.chCacheSaveRoutes(arr, d&&d.builtin);
         if(window.restoreCapabilityProbes) window.restoreCapabilityProbes();
       }).catch(function(e){ fail('链路', e); });
     window.dshCall('/settings').then(function(d){
@@ -10931,6 +11179,18 @@ document.addEventListener('DOMContentLoaded', function(){
         if(d.dataDir){
           var sd=document.getElementById('setDirSize'); if(sd) sd.textContent=d.dataDir;
           if(window.DIR){ window.DIR.base=d.dataDir; }
+          /* dataDir 二次校验（审查发现，2026-12-30）：`base + 设备Key` 已能挡住绝大多数
+             「换了引擎」，但同一台机器上换 profile 时两者都可能不变，只有数据目录会变。
+             这里拿到权威 dataDir 后与缓存里记的比对，不一致就作废 + 立刻重载一次，
+             错窗口只有毫秒级，比让用户看到上一份工作区的账号与余额安全得多。 */
+          var seen=String(d.dataDir);
+          if(window.__cacheDataDir && window.__cacheDataDir !== seen){
+            window.chCacheClear();
+            window.__cacheDataDir = seen;
+            window.__cacheDataDirMismatch = true;
+          }else{
+            window.__cacheDataDir = seen;
+          }
         }
         /**
          * 排序偏好回读（2026-11-23）：读 `accountSortMode`，**不再读 `orderMode`**。
@@ -11025,7 +11285,17 @@ document.addEventListener('DOMContentLoaded', function(){
          ⇒ 渠道积分显示「—」（用户 2026-11-30 报障）。只补一次，见 `__scheduleBalanceRetry`。 */
       if(window.__scheduleBalanceRetry) window.__scheduleBalanceRetry(0);
       if(!fails.length) setBar('ok','已连接 · 主卡 渠道 链路','自检 ›');
-      else setBar(fails.length>1?'bad':'warn','部分模块失败：'+fails.join(' / '),'自检 ›');
+      else {
+        /* 渠道没取到、页面上还留着缓存 ⇒ 必须说清「这是几小时前的」，
+           不能只写「部分模块失败」让用户把旧余额当准数。 */
+        var cacheNote='';
+        if(window.__cacheShown){
+          var ms=Number(window.__cacheAgeMs)||0;
+          var h=Math.floor(ms/3600000), m=Math.floor((ms%3600000)/60000);
+          cacheNote=' · 渠道为 '+(h>0?h+' 小时':(m>0?m+' 分钟':'刚'))+'前缓存';
+        }
+        setBar(fails.length>1?'bad':'warn','部分模块失败：'+fails.join(' / ')+cacheNote,'自检 ›');
+      }
       return fails;
     });
   };
@@ -11048,8 +11318,7 @@ document.addEventListener('DOMContentLoaded', function(){
         window.uiChartFail(r.msg||'接口连不上');
         return;
       }
-      window.uiLoading();
-      window.bootLive();
+      window.bootWithCache();
     /* 首屏骨架（可能来自缓存）先画出来后，立刻在后台真刷一次「正在使用的渠道」，
        几秒内自动换成真实新数，不用用户手动点刷新。 */
     setTimeout(function(){
