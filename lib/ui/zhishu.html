@@ -128,6 +128,9 @@ body{
 .hero-label{font-size:12px;color:var(--txt-2);letter-spacing:.14em;padding-right:112px;
   display:flex;align-items:center;gap:8px;white-space:nowrap;height:18px}
 .hero-label .hl-txt{overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* 区间日期跨度 */
+.hero-label .hl-range{flex:none;font-size:10.5px;letter-spacing:0;color:var(--txt-3);
+  font-variant-numeric:tabular-nums}
 /* 领取详情小黄按钮：紧跟在「今日已领取」后面 */
 .cl-detail{
   display:inline-flex;align-items:center;gap:3px;flex:none;padding:1px 7px 2px;border-radius:99px;
@@ -135,6 +138,8 @@ body{
   background:rgba(245,196,81,.14);border:1px solid rgba(245,196,81,.4);line-height:15px;
 }
 .cl-detail .material-icons{font-size:12px}
+/* 领取详情独立一行 */
+.claim-detail-row{margin:6px 0 0;display:flex;justify-content:flex-end}
 .cl-detail:active{transform:scale(.96);background:rgba(245,196,81,.24)}
 .hero-num{
   font-size:31px;font-weight:800;letter-spacing:.01em;margin-top:6px;
@@ -224,6 +229,13 @@ body{
 .range-row::-webkit-scrollbar{display:none}
 .rchip{flex:none;padding:6px 11px;border-radius:999px;font-size:11px;font-weight:600;color:var(--txt-2);background:rgba(255,255,255,.05);border:1px solid var(--line);cursor:pointer}
 .rchip.active{color:#fff;background:rgba(76,141,255,.22);border-color:rgba(120,170,255,.5)}
+
+.back-today-row{display:flex;justify-content:flex-start;margin:8px 0 2px}
+.back-today{display:inline-flex;align-items:center;gap:4px;padding:5px 11px;border-radius:999px;
+  font-size:11px;font-weight:700;color:#fff;cursor:pointer;
+  background:linear-gradient(135deg,var(--acc),var(--acc-2));border:1px solid rgba(120,170,255,.45)}
+.back-today .material-icons{font-size:13px}
+.back-today:active{transform:scale(.97);opacity:.85}
 .custom-row{display:none;gap:6px;align-items:center;margin-top:8px;position:relative;z-index:1}
 .custom-row.show{display:flex}
 .custom-row input{flex:1;min-width:0;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 8px;font-size:12px;color-scheme:dark}
@@ -1338,6 +1350,9 @@ html,body{height:100%;overflow:hidden}
       <div class="claim-link" onclick="window.openSignSheet()"><span class="material-icons">alarm</span>自动签到 <b id="signBrief">09:00 / 21:00 · 之后 0~10 分钟</b><span style="margin-left:auto">›</span></div>
     </div>
     <div class="hero-stats" id="heroStats"></div>
+    <div class="back-today-row hidden" id="backTodayRow">
+      <div class="back-today" onclick="window.__backToday()"><span class="material-icons">today</span>回到今日</div>
+    </div>
     <div class="range-row" id="rangeRow">
       <div class="rchip active" data-range="7">近 7 日</div>
       <div class="rchip" data-range="14">近 14 日</div>
@@ -2402,9 +2417,9 @@ function fmtTok(v){
   window.POOL = POOL;   /* 渠道列表来自后端时，账号数等要能同步刷新 */
   function money(v){return v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
 
-  /* ---- 模拟日序列：积分消耗 / 每日领取 / Token 用量 三条曲线 ---- */
+  /* 日序列：今天往前 90 天（同后端；别从年初建）。 */
   var today=new Date();today.setHours(0,0,0,0);
-  var days=[];for(var d=new Date(today.getFullYear(),0,1);d<=today;d.setDate(d.getDate()+1))days.push(new Date(d));
+  var days=[];for(var d=new Date(today);d>=new Date(today.getTime()-89*86400000);d.setDate(d.getDate()-1))days.unshift(new Date(d));
   var r1=rng(20261119),r2=rng(777),r3=rng(42);
   var S={credits:[],claim:[],usage:[]};
   days.forEach(function(dt){
@@ -2442,11 +2457,17 @@ function fmtTok(v){
     SPLIT.rn[LAST]=POOL.lanReqs;
   })();
 
-  /* 三态主卡：存量（剩余）/ 增量（今日领取）/ 消耗（Token），数值实时取自 POOL */
+  /* 主卡大数字：多天=区间合计，单天=当日。 */
   function viewOf(s){
-    if(s==='credits') return POOL.remainCredits;
-    if(s==='claim')   return POOL.todayClaimed;
-    return POOL.todayUsage;
+
+    if(selDay!==null) return Number(S[s] && S[s][selDay]) || 0;
+
+    if(isRangeMode() !== true){
+      if(s==='credits') return POOL.remainCredits;
+      if(s==='claim')   return POOL.todayClaimed;
+      return POOL.todayUsage;
+    }
+    return rangeTotal(s).sum;
   }
 
   /* ---- 主卡徽章文案池（用户 2026-11-21：以后要能往里加动态文字）----
@@ -2616,18 +2637,93 @@ function fmtTok(v){
   };
   var RANGE_NAME={'7':'近 7 日','14':'近 14 日','30':'近 30 日','thisMonth':'本月','lastMonth':'上个月','quarter':'本季度'};
 
-  var state='credits',rangeKey='7',customRange=null,chartCtx={arr:[],a:0};
+  /* 三标签各记区间。 */
+  var state='credits',chartCtx={arr:[],a:0};
+  var RANGE_OF={credits:'7',claim:'7',usage:'7'};
+  var CUSTOM_OF={credits:null,claim:null,usage:null};
+  var TODAY_OF={credits:true,claim:true,usage:true};
+  Object.defineProperty(window,'__rangeKey',{get:function(){return RANGE_OF[state];}});
+  function rangeKeyNow(){ return RANGE_OF[state]||'7'; }
+
+  function isRangeMode(){ return selDay===null && TODAY_OF[state] === false; }
+  function customRangeNow(){ return CUSTOM_OF[state]; }
   var selDay=null;               /* 点柱子选中的那一天；null = 今日 */
   var WD=['周日','周一','周二','周三','周四','周五','周六'];
   function $(id){return document.getElementById(id);}
   function curRange(){
-    if(rangeKey==='custom'&&customRange)return customRange;
-    return RANGES[rangeKey]();
+    var k=rangeKeyNow();
+    if(k==='custom'){
+      var cr=customRangeNow();
+      if(cr) return cr;
+      /* 未应用的 custom 退回近 7 日 */
+      return RANGES['7']();
+    }
+    return RANGES[k]();
   }
   function rangeLabel(){
-    if(rangeKey==='custom'&&customRange){var a=days[customRange[0]],b=days[customRange[1]];
-      return (a.getMonth()+1)+'/'+a.getDate()+' - '+(b.getMonth()+1)+'/'+b.getDate();}
-    return RANGE_NAME[rangeKey];
+    var k=rangeKeyNow();
+    if(k==='custom'){
+      var cr=customRangeNow();
+      if(cr){var a=days[cr[0]],b=days[cr[1]];
+        return (a.getMonth()+1)+'/'+a.getDate()+' - '+(b.getMonth()+1)+'/'+b.getDate();}
+      return RANGE_NAME['7'];
+    }
+    return RANGE_NAME[k];
+  }
+
+
+  function rangeSpan(){
+    var r=curRange();
+    var a=Math.max(0,Math.min(Number(r&&r[0])||0,LAST));
+    var b=Math.max(0,Math.min(Number(r&&r[1])||LAST,LAST));
+    if(b<a){ var t=a; a=b; b=t; }
+    return [a,b];
+  }
+
+  function rangeTotal(st){
+    var sp=rangeSpan(), a=sp[0], b=sp[1];
+    var arr=(S[st]||[]).slice(a,b+1);
+    var sum=0;
+    arr.forEach(function(v){ sum+=(Number(v)||0); });
+    return { a:a, b:b, days:b-a+1, sum:sum, isMulti:(b-a)>=1 };
+  }
+
+  function spanLabel(a,b){
+    var da=days[a], db=days[b];
+    if(!da||!db) return '';
+    var f=function(d){ return (d.getMonth()+1)+'/'+d.getDate(); };
+    return f(da)+'–'+f(db);
+  }
+
+  function rangeStats(st, rt){
+    var m=META[st];
+    if(selDay!==null || !isRangeMode() || !rt || !rt.isMulti) return m.stats();
+    var sumOf=function(arr,from,to){
+      var t=0;
+      for(var i=from;i<=to;i++){ t+=(Number(arr&&arr[i])||0); }
+      return t;
+    };
+    if(st==='usage'){
+      var l=sumOf(SPLIT.rl,rt.a,rt.b), n=sumOf(SPLIT.rn,rt.a,rt.b);
+      return [[fmtTok(l),'本机请求'],[fmtTok(n),'局域网请求'],[fmtTok(l+n),'区间合计']];
+    }
+    if(st==='claim'){
+      var hitDays=0;
+      for(var i=rt.a;i<=rt.b;i++){ if((Number(S.claim[i])||0)>0) hitDays++; }
+      return [[fmtTok(rt.sum)+' 积分','区间到账'],[hitDays+' 天','有到账'],[POOL.streakDays+' 天','连续签到']];
+    }
+    var used=sumOf(S.usage,rt.a,rt.b);
+    return [[money(POOL.totalCredits),'总积分'],[fmtTok(used),(RANGE_NAME[rangeKeyNow()]||'本区间')+'消耗'],[String(POOL.accountCount),'账号数']];
+  }
+
+  function multiLabel(st){
+    var tail = st==='credits' ? '净 变 化' : (st==='claim' ? '已 领 取' : '总 用 量');
+    return (RANGE_NAME[rangeKeyNow()]||'本区间')+' '+tail;
+  }
+
+  function rangePrefix(rt){
+    if(!rt.isMulti) return '';
+    return (RANGE_NAME[rangeKeyNow()]||'本区间')+' ';
   }
 
   /* 柱状图纵轴比例尺（纯函数，供渲染与自检共用）：
@@ -2652,11 +2748,36 @@ function fmtTok(v){
     return {step:step,top:top,zeroPct:zeroPct,hasNeg:min<0,labels:labels};
   }
   window.__chartScaleOf=chartScaleOf;
+  /* 自检钩子：区间合计/主卡/三小格唯一口径。
+     闸门要能直接量它们，而不是靠正则猜界面上的数字对不对。 */
+  window.__rangeTotal=rangeTotal;
+  window.__viewOf=viewOf;
+  window.__rangeStats=rangeStats;
+  window.__setRangeKey=function(k,st){ RANGE_OF[st||state]=k; TODAY_OF[st||state]=false; setState(st||state); };
+  window.__rangeKeyOf=function(st){ return RANGE_OF[st]; };
+  /* 自检钩子：模拟点区间 chip。 */
+  window.__clickRange=function(k){
+    var hit=null;
+    Array.prototype.slice.call(document.querySelectorAll('#rangeRow .rchip')).forEach(function(x){
+      if(x.getAttribute('data-range')===k) hit=x;
+    });
+    if(hit && hit.__onclick) hit.__onclick.call(hit);
+    /* 兜底分支同真实点击。 */
+    else { RANGE_OF[state]=k; TODAY_OF[state]=false; setState(state); }
+  };
+  window.__pickDay=function(i){ if(i===null){ selDay=null; setState(state); } else { selectDay(i); } };
+
+  window.__backToday=function(){
+    selDay=null;
+    TODAY_OF[state]=true;
+    RANGE_OF[state]='7';
+    setState(state);
+  };
 
   function renderChart(){
     hideTip();
     var r=curRange(),a=Math.max(0,r[0]),b=Math.min(LAST,r[1]);
-    if(b-a<1)a=Math.max(0,b-1);
+    if(a>b) a=b;
     var arr=S[state].slice(a,b+1);
     chartCtx={arr:arr,a:a,scale:null};
     var sc=chartScaleOf(arr);
@@ -2734,52 +2855,109 @@ function fmtTok(v){
   var lastState=null;
   function setState(s){
     state=s;
-    window.__curState=s;         /* 同步当前标签给外部块用（原先从不写入，导致刷新一律回到 'credits'） */
+    window.__curState=s;
     selDay=null;                 /* 切到别的地方 → 回到今日 */
-    if(lastState!==s){shown=0;lastState=s;}
+  
+    /* 只有真切标签才复位。
+       初始化那次（lastState===null）不能复位 —— 否则页面里配的默认区间会被冲掉。 */
+    if(lastState!==null && lastState!==s){
+      shown=0; lastState=s;
+      TODAY_OF[s]=true;
+      RANGE_OF[s]='7';
+      CUSTOM_OF[s]=null;
+    }else if(lastState===null){
+      shown=0; lastState=s;   /* 首次渲染：只记状态，不动区间 */
+    }
     document.querySelectorAll('#seg .seg-btn').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-state')===s);});
     $('segThumb').style.transform='translateX('+(ORDER.indexOf(s)*100)+'%)';
+
+    (function(){
+      var rk=RANGE_OF[s]||'7';
+      document.querySelectorAll('#rangeRow .rchip').forEach(function(x){
+        x.classList.toggle('active', x.getAttribute('data-range')===rk);
+      });
+      var cr=$('customRow'); if(cr) cr.classList.toggle('show', rk==='custom');
+      var br=$('backTodayRow');
+      if(br) br.classList.toggle('hidden', !(TODAY_OF[s]===false && selDay===null));
+    })();
     var m=META[s];
-    $('heroLabel').textContent=m.label;
-    var bd=$('heroBadge');
-    if(s==='credits'){
-      /* 昨天剩余 = 今天剩余 − 今天净变化（S.credits[LAST] = 今日领取 − 今日消耗） */
-      var netToday = (S.credits && S.credits[LAST]) || 0;
-      var yRemain = POOL.remainCredits - netToday;
-      /* 五档判据统一走 creditTierOf（比例口径，见该函数注释） */
-      var key = window.creditTierOf(netToday, yRemain);
-      window.paintBadge(bd, window.pickBadge(key), m.icon, m.bcls);
-    }else if(s==='claim'){
-      var got = POOL.todayClaimed > 0;
-      window.paintBadge(bd, window.pickBadge(got?'claimDone':'claimNone'),
-        got?'check_circle':'cancel', m.bcls);
+    /* 标题+跨度 */
+    var rt=rangeTotal(s);
+    if(isRangeMode() && rt.isMulti){
+
+      $('heroLabel').innerHTML='<span class="hl-txt">'+multiLabel(s)
+        +'</span><span class="hl-range">'+spanLabel(rt.a,rt.b)+'</span>';
     }else{
-      /* 活跃在用 / 闲置待机（见 usageTierOf 的注释） */
-      window.paintBadge(bd, window.pickBadge(window.usageTierOf(POOL.lastUsageAt, POOL.todayReqs)),
-        m.icon, m.bcls);
+      $('heroLabel').textContent=m.label;
+    }
+    var bd=$('heroBadge');
+
+    var multiNow = (isRangeMode() && rt.isMulti);
+    if(s==='credits'){
+      if(multiNow){
+        window.paintBadge(bd, {t:(RANGE_NAME[rangeKeyNow()]||'本区间')+'累计净变化', e:''}, m.icon, m.bcls);
+      }else{
+        var netToday = (S.credits && S.credits[LAST]) || 0;
+        var yRemain = POOL.remainCredits - netToday;
+        var key = window.creditTierOf(netToday, yRemain);
+        window.paintBadge(bd, window.pickBadge(key), m.icon, m.bcls);
+      }
+    }else if(s==='claim'){
+      if(multiNow){
+        window.paintBadge(bd, {t:(RANGE_NAME[rangeKeyNow()]||'本区间')+'累计到账', e:''}, m.icon, m.bcls);
+      }else{
+        var got = POOL.todayClaimed > 0;
+        window.paintBadge(bd, window.pickBadge(got?'claimDone':'claimNone'),
+          got?'check_circle':'cancel', m.bcls);
+      }
+    }else{
+      if(multiNow){
+        window.paintBadge(bd, {t:(RANGE_NAME[rangeKeyNow()]||'本区间')+'用量', e:''}, m.icon, m.bcls);
+      }else{
+        /* 活跃/闲置（见 usageTierOf） */
+        window.paintBadge(bd, window.pickBadge(window.usageTierOf(POOL.lastUsageAt, POOL.todayReqs)),
+          m.icon, m.bcls);
+      }
     }
     bd.onclick=null;
     $('quotaWrap').classList.toggle('hidden',s!=='usage');
     $('quotaSplit').classList.remove('hidden');
     $('claimWrap').classList.toggle('hidden',s!=='claim');
+    var cdr=$('claimDetailRow'); if(cdr) cdr.classList.toggle('hidden',s!=='claim');
     if(s==='usage'){
       /* ⚠️ 没配置日限额时**不显示「/ 限额 0」**（用户 2026-12-06 要求）。
          `usageLimit` 全仓没有任何接口赋值，恒为 0 ⇒ 原先那行永远写「限额 0」，
          既没意义又让人以为额度用完了。没配就只显示总量。 */
       var hasLimit = Number(POOL.usageLimit) > 0;
       var pct = hasLimit ? Math.round(POOL.todayUsage/POOL.usageLimit*100) : 0;
-      $('quotaTxt').textContent='今日总用量 '+fmtTok(POOL.todayUsage)+(hasLimit?(' / 限额 '+fmtTok(POOL.usageLimit)):'');
+  
+      var uRt=rangeTotal('usage');
+      if(isRangeMode() && uRt.isMulti){
+        $('quotaTxt').textContent=(RANGE_NAME[rangeKeyNow()]||'本区间')+'总用量 '+fmtTok(uRt.sum)
+          +'（'+spanLabel(uRt.a,uRt.b)+'）';
+        $('quotaPct').textContent='';
+        $('quotaFill').style.width='0';
+      }else{
+        $('quotaTxt').textContent='今日总用量 '+fmtTok(POOL.todayUsage)+(hasLimit?(' / 限额 '+fmtTok(POOL.usageLimit)):'');
+      }
       $('quotaPct').textContent=hasLimit?(pct+'%'):'';
       $('quotaFill').style.width=hasLimit?(pct+'%'):'0';
-      var lp=Math.round(POOL.localUsage/Math.max(1,POOL.todayUsage)*100), np=100-lp;
-      $('qsLocalNum').textContent=fmtTok(POOL.localUsage);
-      $('qsLanNum').textContent=fmtTok(POOL.lanUsage);
+      var lNum=POOL.localUsage, nNum=POOL.lanUsage, lDen=Math.max(1,POOL.todayUsage);
+  
+      if(isRangeMode() && uRt.isMulti){
+        lNum=0; nNum=0;
+        for(var qi=uRt.a;qi<=uRt.b;qi++){ lNum+=(Number(SPLIT.local[qi])||0); nNum+=(Number(SPLIT.lan[qi])||0); }
+        lDen=Math.max(1,lNum+nNum);
+      }
+      var lp=Math.round(lNum/lDen*100), np=100-lp;
+      $('qsLocalNum').textContent=fmtTok(lNum);
+      $('qsLanNum').textContent=fmtTok(nNum);
       $('qsLocalPct').textContent=lp+'%'; $('qsLanPct').textContent=np+'%';
       $('qsLocalBar').style.width=lp+'%'; $('qsLanBar').style.width=np+'%';
     }
     if(s==='claim')renderClaim();
     var st=$('heroStats');st.innerHTML='';
-    m.stats().forEach(function(p){var d=document.createElement('div');d.className='hstat';
+    rangeStats(s, rt).forEach(function(p){var d=document.createElement('div');d.className='hstat';
       d.innerHTML='<b>'+p[0]+'</b><span>'+p[1]+'</span>';st.appendChild(d);});
     /* 用量：点一下 / 长按「次数」看本机与局域网的请求拆分 */
     st.classList.toggle('tap',s==='usage');
@@ -2835,26 +3013,59 @@ function fmtTok(v){
    * 静默刷新与点「今日合计」都走它：`setState` 那条路会把 `selDay` 重置回今天，
    * 每 30 秒打断一次历史浏览是绝不能接受的。
    */
+  /**
+   * 重绘三小格 + 进度条 + 本机/局域网
+   * 必须与 setState 同口径。
+   */
+  /** 只重绘三小格（credits/claim 静默刷新用）。 */
+  window.__repaintStats=function(){
+    var st=$('heroStats'); if(!st) return;
+    var rt=rangeTotal(state);
+    st.innerHTML='';
+    rangeStats(state, rt).forEach(function(p){var d=document.createElement('div');d.className='hstat';
+      d.innerHTML='<b>'+p[0]+'</b><span>'+p[1]+'</span>';st.appendChild(d);});
+  };
   function repaintUsageSplit(){
     if(state!=='usage') return;
-    var m=META.usage;
     var st=$('heroStats'); if(!st) return;
     st.innerHTML='';
-    m.stats().forEach(function(p){var d=document.createElement('div');d.className='hstat';
+    var rt=rangeTotal('usage');
+    rangeStats('usage', rt).forEach(function(p){var d=document.createElement('div');d.className='hstat';
       d.innerHTML='<b>'+p[0]+'</b><span>'+p[1]+'</span>';st.appendChild(d);});
     var lastCell=st.querySelectorAll('.hstat')[2];
     if(lastCell) lastCell.querySelector('span').insertAdjacentHTML('beforeend','<em class="hs-i">i</em>');
-    /* 同上一处：没配日限额就不写「/ 限额 0」。 */
     var hasLimit2 = Number(POOL.usageLimit) > 0;
-    var pct=hasLimit2?Math.round(POOL.todayUsage/POOL.usageLimit*100):0;
-    $('quotaTxt').textContent='今日总用量 '+fmtTok(POOL.todayUsage)+(hasLimit2?(' / 限额 '+fmtTok(POOL.usageLimit)):'');
-    $('quotaPct').textContent=hasLimit2?(pct+'%'):'';
-    $('quotaFill').style.width=hasLimit2?(pct+'%'):'0';
-    var lp=Math.round(POOL.localUsage/Math.max(1,POOL.todayUsage)*100), np=100-lp;
-    $('qsLocalNum').textContent=fmtTok(POOL.localUsage);
-    $('qsLanNum').textContent=fmtTok(POOL.lanUsage);
+
+
+    var solo = (selDay!==null);
+    var multi = (!solo && isRangeMode() && rt.isMulti);
+    var Q={text:'',pct:'',fill:'0',local:POOL.localUsage,lan:POOL.lanUsage,den:Math.max(1,POOL.todayUsage)};
+    if(solo){
+      var d0=days[selDay];
+      Q.text='当日总用量 '+fmtTok(Number(S.usage[selDay])||0)+'('+(d0.getMonth()+1)+'/'+d0.getDate()+')';
+      Q.local=Number(SPLIT.local[selDay])||0; Q.lan=Number(SPLIT.lan[selDay])||0;
+      Q.den=Math.max(1,Q.local+Q.lan);
+    }else if(multi){
+      var l=0,n=0;
+      for(var qi=rt.a;qi<=rt.b;qi++){ l+=(Number(SPLIT.local[qi])||0); n+=(Number(SPLIT.lan[qi])||0); }
+      Q.text=(RANGE_NAME[rangeKeyNow()]||'本区间')+'总用量 '+fmtTok(rt.sum)+'（'+spanLabel(rt.a,rt.b)+'）';
+      Q.local=l; Q.lan=n; Q.den=Math.max(1,l+n);
+    }else{
+      var pct=hasLimit2?Math.round(POOL.todayUsage/POOL.usageLimit*100):0;
+      Q.text='今日总用量 '+fmtTok(POOL.todayUsage)+(hasLimit2?(' / 限额 '+fmtTok(POOL.usageLimit)):'');
+      Q.pct=hasLimit2?(pct+'%'):''; Q.fill=hasLimit2?(pct+'%'):'0';
+    }
+    $('quotaTxt').textContent=Q.text;
+    $('quotaPct').textContent=Q.pct;
+    $('quotaFill').style.width=Q.fill;
+    var lp=Math.round(Q.local/Q.den*100), np=100-lp;
+    $('qsLocalNum').textContent=fmtTok(Q.local);
+    $('qsLanNum').textContent=fmtTok(Q.lan);
     $('qsLocalPct').textContent=lp+'%';
     $('qsLanPct').textContent=np+'%';
+    /* 百分比条也要改。 */
+    $('qsLocalBar').style.width=lp+'%';
+    $('qsLanBar').style.width=np+'%';
   }
 
   /**
@@ -2954,11 +3165,30 @@ function fmtTok(v){
   /* ---- 领取态：只显示「今日实际领到多少」，不猜剩余待领 ---- */
   function renderClaim(){
     var btn=$('claimBtn'),bd=$('heroBadge');
-    $('heroLabel').innerHTML='<span class="hl-txt">今 日 已 领 取</span>'
-      +'<span class="cl-detail" onclick="window.openClaimDetail()"><span class="material-icons">receipt_long</span>领取详情</span>';
-    var got2 = POOL.todayClaimed>0;
-    window.paintBadge(bd, window.pickBadge(got2?'claimDone':'claimNone'),
-      got2?'check_circle':'cancel', 'cyan');
+    var rowC0=$('claimDetailRow'); if(rowC0) rowC0.classList.remove('hidden');
+    /* 本函数覆盖 setState 的标签与徽章：多天要让回区间口径。 */
+    var rtC=rangeTotal('claim');
+    var multiC=(isRangeMode() && rtC.isMulti);
+    /* 领取详情塞 heroLabel 会被裁并和徽章叠 ⇒ 用独立一行。 */
+    if(multiC){
+      $('heroLabel').innerHTML='<span class="hl-txt">'+multiLabel('claim')
+        +'</span><span class="hl-range">'+spanLabel(rtC.a,rtC.b)+'</span>';
+    }else{
+      $('heroLabel').innerHTML='<span class="hl-txt">今 日 已 领 取</span>';
+      var got2 = POOL.todayClaimed>0;
+      window.paintBadge(bd, window.pickBadge(got2?'claimDone':'claimNone'),
+        got2?'check_circle':'cancel', 'cyan');
+    }
+  
+    var rowC=$('claimDetailRow');
+    if(!rowC){
+      rowC=document.createElement('div');
+      rowC.id='claimDetailRow'; rowC.className='claim-detail-row';
+      var cw=$('claimWrap');
+      if(cw && cw.parentNode) cw.parentNode.insertBefore(rowC, cw);
+    }
+    rowC.innerHTML='<span class="cl-detail" onclick="window.openClaimDetail()">'
+      +'<span class="material-icons">receipt_long</span>领取详情</span>';
     $('claimTxt').innerHTML='累计已领取 <b>'+money(POOL.claimedTotal)+'</b>';
     $('claimSub').textContent='自动领取 '+POOL.autoClaimAt+' · 明日 0 点刷新';
     btn.className='claim-btn';
@@ -3016,12 +3246,27 @@ function fmtTok(v){
   window.__refreshMainQuiet=function(){
     var target=viewOf(state);
     if(selDay===null){
+      /* 标题与跨度也要刷新。 */
+      var rtQ0=rangeTotal(state);
+      if(isRangeMode() && rtQ0.isMulti){
+        $('heroLabel').innerHTML='<span class="hl-txt">'+multiLabel(state)
+          +'</span><span class="hl-range">'+spanLabel(rtQ0.a,rtQ0.b)+'</span>';
+      }else{
+        $('heroLabel').textContent=META[state].label;
+      }
       tween(target);
-      /* 角标也按当前标签刷新（与 setState 同逻辑，但不碰布局/不重建图表） */
-      if(state==='credits'){
+      /* 角标按当前标签刷新，不碰布局。
+         多天区间时不能再写今日档位，否则与旁边的大数字打架。 */
+      var rtQ=rangeTotal(state);
+      if(state==='credits' && isRangeMode() && rtQ.isMulti){
+        window.paintBadge($('heroBadge'), {t:(RANGE_NAME[rangeKeyNow()]||'本区间')+'累计净变化', e:''}, META.credits.icon, META.credits.bcls);
+      }else if(state==='credits'){
         var netToday=(S.credits&&S.credits[LAST])||0;
         window.paintBadge($('heroBadge'), window.pickBadge(window.creditTierOf(netToday, POOL.remainCredits-netToday)), META.credits.icon, META.credits.bcls);
       }
+  
+      if(state==='usage') repaintUsageSplit();
+      else if(window.__repaintStats) window.__repaintStats();
     }else{
       /* 正在看某一天：柱子高亮与数据微调用下面的原值就地改高即可 */
     }
@@ -3037,6 +3282,27 @@ function fmtTok(v){
   /* 真接口：把 /stats/series 的日子灌进来，早于最小日期的全部清 0（不留演示数） */
   window.__feedSeries=function(list){
     if(!list || !list.length) return false;
+    /* 跨零点：接口有更晚日期时窗口前移。 */
+    var _shifted=0;
+    var _l=days.length?days[days.length-1]:null,_n=null;
+    if(_l) list.forEach(function(o){
+      if(!o||!o.date) return;
+      var t=new Date(+o.date.slice(0,4),+o.date.slice(5,7)-1,+o.date.slice(8,10)).getTime();
+      if(_n===null||t>_n)_n=t;
+    });
+    if(_l&&_n!==null&&_n>_l.getTime()){
+      var _s=Math.round((_n-_l.getTime())/86400000);
+      if(_s>0&&_s<=90){
+        var _z=function(a){return a.concat(Array(_s).fill(0)).slice(_s);};
+        for(var _k=0;_k<_s;_k++){var _d=new Date(days[days.length-1]);_d.setDate(_d.getDate()+1);days.push(_d);}
+        days=days.slice(_s);
+        S.credits=_z(S.credits);S.claim=_z(S.claim);S.usage=_z(S.usage);
+        SPLIT.local=_z(SPLIT.local);SPLIT.lan=_z(SPLIT.lan);SPLIT.rl=_z(SPLIT.rl);SPLIT.rn=_z(SPLIT.rn);
+        if(selDay!==null){ selDay-=_s; if(selDay<0) selDay=null; }
+        for(var _t in CUSTOM_OF){var c=CUSTOM_OF[_t];if(c){CUSTOM_OF[_t]=[Math.max(0,c[0]-_s),Math.max(0,c[1]-_s)];}}
+        today=days[days.length-1]; LAST=days.length-1; _shifted=_s;
+      }
+    }
     var firstT=null, lastT=null;
     list.forEach(function(o){
       if(!o || !o.date) return;
@@ -3080,7 +3346,16 @@ function fmtTok(v){
       }
     }
     window.__chartLive = true;
-    setState(state);
+    /* ⚠️ 必须重建柱子：冷启动时 uiLoading() 已清空 #bars，只调 __refreshMainQuiet
+       （它只改柱高不建柱子）会一直卡「加载中…」。selDay 非空时不重建，免得打断历史浏览。 */
+    if(selDay===null){
+      if(window.__refreshMainQuiet) window.__refreshMainQuiet();
+      renderChart();
+    }else if(_shifted){
+      renderChart();
+      var bs=$('bars');
+      for(var _j=0;_j<bs.children.length;_j++) bs.children[_j].classList.toggle('sel', _j===selDay-chartCtx.a);
+    }
     return true;
   };
 
@@ -3119,10 +3394,8 @@ function fmtTok(v){
     var lbl=(state==='claim')
       ? ((dt.getMonth()+1)+'/'+dt.getDate()+' · '+WD[dt.getDay()])   /* 领取态要留位置给「领取详情」按钮 */
       : dateLabel(dt);
-    $('heroLabel').innerHTML='<span class="hl-txt">'+lbl+'</span>'
-      +(state==='claim'
-        ? '<span class="cl-detail" onclick="window.openClaimDetail()"><span class="material-icons">receipt_long</span>领取详情</span>'
-        : '');
+    /* 领取详情按钮统一由 renderClaim 挂到 #claimDetailRow，不放标题里。 */
+    $('heroLabel').innerHTML='<span class="hl-txt">'+lbl+'</span>';
     var bd=$('heroBadge');bd.className='hero-badge cyan';
     /* 角标只写「回今日」，日期已经在上面那行了：
        文字长短一变，右边按钮就把大数字挤成两行 → 卡片高度跳 */
@@ -3206,9 +3479,11 @@ function fmtTok(v){
     c.addEventListener('click',function(){
       document.querySelectorAll('#rangeRow .rchip').forEach(function(x){x.classList.remove('active');});
       c.classList.add('active');
-      rangeKey=c.getAttribute('data-range');
-      $('customRow').classList.toggle('show',rangeKey==='custom');
-      if(rangeKey!=='custom') setState(state);   /* 换范围也回到今日 */
+      var rk=c.getAttribute('data-range');
+      RANGE_OF[state]=rk;                       /* 只改当前标签的区间，另两个不受影响 */
+      TODAY_OF[state]=false;                    /* 点了区间按钮 ⇒ 主卡改报区间合计 */
+      $('customRow').classList.toggle('show',rk==='custom');
+      if(rk!=='custom') setState(state);   /* 换范围也回到今日 */
     });});
   $('dApply').addEventListener('click',function(){
     var f=$('dFrom').value,t=$('dTo').value;
@@ -3217,7 +3492,9 @@ function fmtTok(v){
     if(df>dt2){var tmp=df;df=dt2;dt2=tmp;}
     var a=idxOf(df),b=idxOf(dt2);
     if(a===LAST&&days[LAST].getTime()!==df.getTime())a=0;
-    customRange=[Math.max(0,Math.min(a,LAST)),Math.max(0,Math.min(b,LAST))];
+    CUSTOM_OF[state]=[Math.max(0,Math.min(a,LAST)),Math.max(0,Math.min(b,LAST))];
+    RANGE_OF[state]='custom';
+    TODAY_OF[state]=false;
     setState(state);toast('已切到 '+rangeLabel());
   });
   /* ---- 柱子长按：浮层显示日期 + 当日具体数值 ---- */
@@ -5015,10 +5292,64 @@ if(CHANNELS.length){
 
   /* 明细只来自 GET /records；没有数据就空着，不生成假记录 */
   var REC={credits:[],claim:[],usage:[]};
+  /* 每日聚合：只用于区间合计（明细 500 条被截断，不能拿来求和）。 */
+  var AGG={};             /* 'YYYY-MM-DD' → {usage,claim,credits,local,lan,req} */
+  function ymdOf(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+  window.__feedAgg=function(days){
+    if(!Array.isArray(days)) return false;
+    AGG={};
+    days.forEach(function(o){
+      if(!o||typeof o.date!=='string') return;
+      AGG[o.date]={
+        usage:Number(o.usage)||0,
+        claim:Number(o.claim)||0,
+        credits:Number(o.credits)||0,
+        local:(typeof o.localTokens==='number'?o.localTokens:(Number(o.usage)||0)),
+        lan:(typeof o.lanTokens==='number'?o.lanTokens:0),
+        req:(typeof o.req==='number'?o.req:0),
+      };
+    });
+    if(typeof render==='function') render();
+    return true;
+  };
+  /** 区间合计（来自日聚合，不是截断的明细）。 */
+  function aggSum(type,from,to){
+    var out={n:0,usage:0,claim:0,credits:0,local:0,lan:0,req:0};
+    for(var i=from;i<=to;i++){
+      var k=AGG[ymdOf(DS[i])];
+      if(!k) continue;
+      out.n++; out.usage+=k.usage; out.claim+=k.claim; out.credits+=k.credits;
+      out.local+=k.local; out.lan+=k.lan; out.req+=k.req;
+    }
+    return out;
+  }
 
   /* 把 /records?type=... 的日子灌进来 */
+  /* 跨零点：DS 是加载时的固定窗口，新一天会落不进去（di<0 被丢）。 */
+  function shiftDS(newest){
+    var last=DS[DS.length-1]; if(!last) return 0;
+    var sh=Math.round((newest-last.getTime())/86400000);
+    if(!(sh>0)||sh>90) return 0;
+    for(var k=0;k<sh;k++){var d=new Date(DS[DS.length-1]);d.setDate(d.getDate()+1);DS.push(d);DS.shift();}
+    day0=DS[DS.length-1];
+    /* 自定义区间存的是下标，要跟着平移；整段滑出才退回今日
+       （只置 null 会让 DR 停在 custom、fromIdx 算成 NaN，筛选整体失效）。 */
+    if(CUS){ CUS.f-=sh; CUS.t-=sh;
+      if(CUS.t<0){ CUS=null; DR=1; } else if(CUS.f<0) CUS.f=0; }
+    return sh;
+  }
   window.__feedRecords=function(type, days){
     if(!REC[type] || !Array.isArray(days)) return false;
+    var newest=0;
+    days.forEach(function(dg){
+      if(!dg||!dg.date) return;
+      var t=new Date(+dg.date.slice(0,4),+dg.date.slice(5,7)-1,+dg.date.slice(8,10)).getTime();
+      if(t>newest) newest=t;
+    });
+    var _sh=shiftDS(newest);
+    if(_sh) ['credits','claim','usage'].forEach(function(tp){
+      REC[tp].forEach(function(r){ r.di-=_sh; });
+    });
     var list=[];
     days.forEach(function(dg){
       var di=-1, y=+dg.date.slice(0,4), mo=+dg.date.slice(5,7)-1, dd=+dg.date.slice(8,10);
@@ -5131,6 +5462,17 @@ if(CHANNELS.length){
     return raw || '—';
   }
   function nowType(){return DT;}
+  /* chip 高亮由 DR 推导（点击时不再手设）：shiftDS 把 DR 重置时高亮才会一起复位。 */
+  function syncRangeChips(){
+    document.querySelectorAll('#dtRange .rchip').forEach(function(c){
+      var v=c.getAttribute('data-dr');
+      var on=(DR==='custom') ? (v==='custom'&&CUS!==null)
+        : (DR==='all'||DR==='quarter') ? v===DR : v===String(DR);
+      c.classList.toggle('active',on===true);
+    });
+    var lbl=$('dtCustomLbl');
+    if(lbl) lbl.textContent=(DR==='custom'&&CUS)?CUS.label:'自定义';
+  }
   function syncSeg(){
     document.querySelectorAll('#dtSeg .seg-btn').forEach(function(b){
       b.classList.toggle('active',b.getAttribute('data-dt')===DT);});
@@ -5144,6 +5486,7 @@ if(CHANNELS.length){
   /* 本季度起点 = 当前季度第一天；数据只存 92 天，超出的从最早一天算起 */
   function fromIdx(){
     if(DR==='custom'&&CUS) return CUS.f;
+    if(DR==='custom') DR=1;   /* 兜底：区间没了回今日，别算成 NaN */
     if(DR==='quarter'){
       var q=Math.floor(day0.getMonth()/3)*3, qs=new Date(day0.getFullYear(),q,1).getTime();
       for(var i=0;i<DS.length;i++){ if(DS[i].getTime()>=qs) return i; }
@@ -5294,8 +5637,21 @@ if(CHANNELS.length){
     return { tk:POOL.todayUsage, req:POOL.todayReqs };
   }
 
+  /**
+   * 某一天的组头合计。
+   *
+   * ⚠️ 优先取**日聚合**（`AGG`），因为明细被截到 500 条后，某一天的组头也会少算：
+   * 今天 349 条里若被挤掉一部分，按行求和就不等于今天的真实用量。
+   * 日聚合没覆盖到那一天时才退回按行求和（并保持原有文案形状）。
+   */
   function daySum(rows, day){
+    var key = (day instanceof Date) ? ymdOf(day) : '';
+    var agg = key && AGG[key];
     if(DT==='usage'){
+      if(agg){
+        var tk=(LN==='local'?agg.local:(LN==='lan'?agg.lan:agg.usage));
+        return '合计 '+fmtTok(tk)+' tokens · '+agg.req+' 次';
+      }
       /* ⚠️ 用日期对象比较，不用数组下标：这里的 `DS` 与总览块的 `days` 是
          两个独立数组，下标未必对齐（各自长度/起点都可能不同）。 */
       var isToday = day instanceof Date && day.getTime() === day0.getTime();
@@ -5305,13 +5661,18 @@ if(CHANNELS.length){
       }
       return '合计 '+fmtTok(sumBy(rows,'tk'))+' tokens · '+sumBy(rows,'req')+' 次';
     }
-    if(DT==='credits'){var net=sumBy(rows,'amt');return '净 '+(net>0?'+':'−')+ks(Math.abs(net))+' · '+rows.length+' 条';}
+    if(DT==='credits'){
+      if(agg) return '净 '+(agg.credits>0?'+':'−')+ks(Math.abs(agg.credits))+' · '+rows.length+' 条';
+      var net=sumBy(rows,'amt');return '净 '+(net>0?'+':'−')+ks(Math.abs(net))+' · '+rows.length+' 条';
+    }
+    if(agg) return '已领取 '+ks(agg.claim)+' · '+rows.length+' 条';
     var ok=0;rows.forEach(function(r){if(r.st==='ok')ok++;});
     return '已领取 '+ks(okSum(rows))+' · '+ok+'/'+rows.length;
   }
 
   function render(){
     syncSeg();
+    syncRangeChips();
     $('dtLane').classList.toggle('hidden',DT!=='usage');
     var from=fromIdx();
     var to=(DR==='custom'&&CUS)?CUS.t:null;
@@ -5328,8 +5689,9 @@ if(CHANNELS.length){
     var noteEl=$('dtNote');
     if(noteEl){
       if(DT==='usage'){
-        noteEl.innerHTML = '明细只存<b>最近 500 条</b>（更早的会被挤掉）；'
-          + '「今天」那一组的合计与上方总览同源，是<b>完整数</b>，不会因挤掉而变少。';
+        noteEl.innerHTML = '上方<b>合计</b>取每日汇总，是完整数；下方<b>明细列表只显示最近 500 条</b>，'
+          + '所以列表条数会比合计少，属正常。'
+          + (window.__aggFailed ? '<br><b style="color:var(--warn)">每日汇总没拉到</b>，合计是按现有明细算的，可能偏小。' : '');
         noteEl.classList.remove('hidden');
       }else{
         noteEl.innerHTML='';
@@ -5376,7 +5738,15 @@ if(CHANNELS.length){
 
     var laneName=LN==='local'?'本机用量':(LN==='lan'?'局域网用量':'Token 用量');
     if(DT==='usage'&&LN==='lan'&&DEV) laneName='局域网 · '+DEV;
-    $('dtSub').textContent=rangeName()+' · '+(DT==='usage'?laneName:DT==='claim'?'每日领取':'积分变动');
+    /* 副标题标出区间日期跨度（用户 2026-12-30 要求与总览一致） */
+    var rA=from, rB=(to!=null?to:(DS.length-1));
+    function mdSpan(a,b){
+      if(!DS[a]||!DS[b]) return '';
+      return (DS[a].getMonth()+1)+'/'+DS[a].getDate()+'–'+(DS[b].getMonth()+1)+'/'+DS[b].getDate();
+    }
+    $('dtSub').textContent=rangeName()
+      +(DR===1?'':' · '+mdSpan(rA,rB))
+      +' · '+(DT==='usage'?laneName:DT==='claim'?'每日领取':'积分变动');
     /**
      * **与「上一段等长区间」对比**（用户 2026-11-21 要求）：
      * 选今天就跟昨天比、近 7 天就跟前 7 天比、本月跟上月比、本季度跟上季度比，
@@ -5392,19 +5762,47 @@ if(CHANNELS.length){
       }
       return true;
     }
+    /**
+     * ⚠️⚠️ **合计一律取日聚合，不取明细列表**（用户 2026-12-30 报障）。
+     * 明细只有 500 条（今天+昨天就用完），拿它求和 ⇒ 选 7 天 / 30 天全都一样。
+     * 日聚合每天一个数，90 天也只有 90 条，才是「区间合计」的正确来源。
+     */
+    var curTo=(to!=null?to:(DS.length-1));
+    var spanLen=Math.max(1,curTo-from+1);
+    var prevFrom=from-spanLen, prevTo=from-1;
+    var aggCur=aggSum(DT,from,curTo);
+    var aggPrev=(prevFrom>=0&&prevTo>=0)?aggSum(DT,prevFrom,prevTo):null;
+    /* 口径选择：用量按「本机/局域网」分栏时取对应字段，否则取总量。
+       ⚠️⚠️ **按单台设备筛（DEV 非空）时没有对应的日聚合**（`series` 只给本机/局域网两档）。
+       若仍用 `a.lan`，用户选「局域网 → 某台设备」时合计会是**整个局域网**的量，
+       与下面只列该设备的明细对不上（用户报障过的「合计比明细多很多」同型）。
+       ⇒ 这种情况必须退回明细求和（明细是唯一按设备拆过的数据源），宁可口径弱一点，
+       也不能给一个明显是错的数。 */
+    function aggVal(a){
+      if(!a) return 0;
+      if(DT==='usage'){
+        /* 单设备这里不必判：aggUsable 已经把它拦成「不用日聚合」，走不到本函数。 */
+        if(LN==='local') return a.local;
+        if(LN==='lan') return a.lan;
+        return a.usage;
+      }
+      if(DT==='claim') return a.claim;
+      return a.credits;
+    }
+    /* 单设备筛选用不了日聚合（日聚合只有本机/局域网两档）⇒ 整体退回明细求和。 */
+    var aggUsable = !(DT==='usage' && LN==='lan' && DEV);
+    /* 日聚合没覆盖到（老数据 / 接口没回）时也退回明细求和，并如实标注 */
+    var aggHas = aggUsable && aggCur.n > 0;
     function metricOf(rows){
       if(DT==='usage') return sumBy(rows,'tk');
       if(DT==='claim') return okSum(rows);
       return sumBy(rows,'amt');
     }
-    var curTo=(to!=null?to:(DS.length-1));
-    var spanLen=Math.max(1,curTo-from+1);
-    var prevFrom=from-spanLen, prevTo=from-1;
-    var prevRows = prevFrom>=0 && prevTo>=0
-      ? REC[DT].filter(function(r){ return r.di>=prevFrom && r.di<=prevTo && laneFilter(r); })
-      : [];
-    var prevHas = prevFrom>=0 && prevTo>=0 && prevRows.length>0;
-    var curVal = metricOf(list), prevVal = metricOf(prevRows);
+    var curVal = aggHas ? aggVal(aggCur) : metricOf(list);
+    var prevHas = aggUsable && !!(aggPrev && aggPrev.n>0);
+    var prevVal = prevHas ? aggVal(aggPrev) : 0;
+    if(!aggHas) prevHas = prevFrom>=0 && prevTo>=0 && REC[DT].some(function(r){ return r.di>=prevFrom && r.di<=prevTo && laneFilter(r); });
+    if(!aggHas && prevHas) prevVal = metricOf(REC[DT].filter(function(r){ return r.di>=prevFrom && r.di<=prevTo && laneFilter(r); }));
     function cmpChip(){
       if(DR==='all') return '<span class="s2">全部区间 · 无对比</span>';
       if(!prevHas) return '<span class="s2">上期无数据</span>';
@@ -5464,6 +5862,15 @@ if(CHANNELS.length){
     });
   }
 
+  /* 自检钩子：切详情区间并读合计（闸门要量「7 日与 30 日合计不同」）。 */
+  window.__setDetailRange=function(dr,type){
+    if(type) DT=type;
+    DR=(dr==='all'||dr==='quarter')?dr:parseInt(dr,10);
+    render();
+  };
+  /* 自检钩子：切用量来源 / 单设备筛选 */
+  window.__setDetailLane=function(v){ LN=v||'all'; render(); };
+  window.__setDetailDev=function(v){ DEV=v||''; render(); };
   function openDetail(type){
     if(type&&type!==DT){DT=type;}
     render();
@@ -10826,11 +11233,19 @@ document.addEventListener('DOMContentLoaded', function(){
 
   window.loadRecords = function(){
     if(!window.API_LIVE()) return Promise.resolve();
-    return Promise.all(['credits','claim','usage'].map(function(t){
-      return window.dshCall('/records?type='+t).then(function(d){
+    /* 日聚合（供合计）与逐笔明细（供列表）**并行**拉：两者分工见 __feedAgg 的注释。 */
+    var agg=[];
+    if(window.__feedAgg){
+      agg.push(window.dshCall('/stats/series?sinceDays=90').then(function(d){
+        window.__feedAgg((d&&d.days)||[]);
+        window.__aggFailed = false;
+      }).catch(function(){ window.__aggFailed = true; }));
+    }
+    return Promise.all(agg.concat(['credits','claim','usage'].map(function(t){
+      return window.dshCall('/records?type='+t+'&limit=500').then(function(d){
         if(window.__feedRecords) window.__feedRecords(t,(d&&d.days)||[]);
       }).catch(function(){});
-    }));
+    })));
   };
   /* 进详情页才拉明细，别拖慢首屏 */
   (function(){
@@ -11179,10 +11594,7 @@ document.addEventListener('DOMContentLoaded', function(){
         if(d.dataDir){
           var sd=document.getElementById('setDirSize'); if(sd) sd.textContent=d.dataDir;
           if(window.DIR){ window.DIR.base=d.dataDir; }
-          /* dataDir 二次校验（审查发现，2026-12-30）：`base + 设备Key` 已能挡住绝大多数
-             「换了引擎」，但同一台机器上换 profile 时两者都可能不变，只有数据目录会变。
-             这里拿到权威 dataDir 后与缓存里记的比对，不一致就作废 + 立刻重载一次，
-             错窗口只有毫秒级，比让用户看到上一份工作区的账号与余额安全得多。 */
+          /* dataDir 二次校验：同一台机器换 profile 时 base 与设备 Key 都可能不变。 */
           var seen=String(d.dataDir);
           if(window.__cacheDataDir && window.__cacheDataDir !== seen){
             window.chCacheClear();
@@ -11335,8 +11747,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
 <script>
 /* 通知弹窗（2026-12-24 用户要求）：
-   1) 有新版本时弹「新版本提醒」，附新版本简介 + 提示可去「DSH 插件 → 管理本插件组件与介绍」更新；
-      按钮：「今日不再提醒」「已知晓」（点任一即关，已选今日不再提醒则今日内不再弹）。
+   1) 有新版本时弹「新版本提醒」；按钮：今日不再提醒 / 已知晓 / 前往更新。
    2) 更新完成后第一次打开弹「已更新到 vX」简介：**只弹一次**，关掉后落盘已读版本号，
       重启插件、重启 DSH 都不再弹，直到下个版本。
    3) 投递公告：后端定时读仓库 notice.json，有新 id 弹「公告」：**只弹一次**，
@@ -11353,6 +11764,8 @@ document.addEventListener('DOMContentLoaded', function(){
 
   var queue = [];
   var current = null;
+  /* 「前往更新」防连点：close() 延迟 150ms，期间再点会重复触发。 */
+  var jumpBusy = false;
 
   function close(){
     box.classList.remove('show');
@@ -11377,6 +11790,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
   function openItem(item){
     current = item;
+    jumpBusy = false;
     btnsEl.innerHTML = '';
     if(item.type === 'announcement'){
       iconEl.textContent = 'campaign';
@@ -11401,15 +11815,28 @@ document.addEventListener('DOMContentLoaded', function(){
       titleEl.textContent = '发现新版本 v' + item.latest;
       var t = '当前版本 v' + (item.current || '?') + '，最新版本 v' + item.latest + '。';
       if(item.notes) t += '\n\n新版本内容：\n' + item.notes;
-      t += '\n\n可前往 DSH 插件的「管理本插件组件与介绍」处更新本插件。';
+      t += '\n\n点「前往更新」跳详情页更新；也可去「管理本插件组件与介绍」。';
       subEl.textContent = t;
       btnsEl.appendChild(makeBtn('今日不再提醒', false, function(){
         ack('update', { muteToday: true, version: item.latest });
         close();
       }));
-      btnsEl.appendChild(makeBtn('已知晓', true, function(){
+      btnsEl.appendChild(makeBtn('已知晓', false, function(){
         ack('update', { muteToday: false, version: item.latest });
         close();
+      }));
+      btnsEl.appendChild(makeBtn('前往更新', true, function(){
+        if(jumpBusy) return;   /* 防连点：close 有 150ms 延迟 */
+        jumpBusy = true;
+        /* 跨域 iframe 拿不到宿主的 pluginNavigation ⇒ postMessage 给父页面开详情页。 */
+        var sent = false;
+        try{ if(window.parent && window.parent !== window){
+          window.parent.postMessage({ type: 'fjy-open-plugin-detail', package: 'dsh-aggregation-free-jy' }, '*');
+          sent = true;
+        } }catch(e){}
+        ack('update', { muteToday: false, version: item.latest });
+        close();
+        if(!sent){ jumpBusy = false; toast('请在 DSH 插件页里找到本插件手动更新'); }
       }));
     }
     subEl.scrollTop = 0;

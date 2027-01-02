@@ -127,6 +127,42 @@ if chc=$(timeout 30 node "$JY/tools/verify/ch-cache.mjs" 2>&1); then
 else
   say "ch-cache.mjs（渠道数据缓存）" "✗"; printf '%s\n' "$chc" | tail -3; fail=1
 fi
+# 总览/详情的区间合计（用户 2026-12-30：点 7 天/30 天上面总数不变、详情合计恒 80M）。
+if srt=$(timeout 40 node "$JY/tools/verify/stats-range-totals.mjs" 2>&1); then
+  say "stats-range-totals.mjs（区间合计）" "✓"
+else
+  say "stats-range-totals.mjs（区间合计）" "✗"; printf '%s\n' "$srt" | tail -3; fail=1
+fi
+# 跨年回归：days 不能依赖「当年 1 月 1 日」（2027-01-01 用户报障，柱状图只剩 1 根）。
+if yr=$(timeout 40 node "$JY/tools/verify/year-rollover.mjs" 2>&1); then
+  say "year-rollover.mjs（跨年区间不失效）" "✓"
+else
+  say "year-rollover.mjs（跨年区间不失效）" "✗"; printf '%s\n' "$yr" | tail -3; fail=1
+fi
+# 冷启动回归：uiLoading 清空 #bars 后，__feedSeries 必须重建柱子（2027-01-01 用户报障）。
+if csc=$(timeout 40 node "$JY/tools/verify/cold-start-chart.mjs" 2>&1); then
+  say "cold-start-chart.mjs（冷启动重建柱状图）" "✓"
+else
+  say "cold-start-chart.mjs（冷启动重建柱状图）" "✗"; printf '%s\n' "$csc" | tail -3; fail=1
+fi
+# 跨零点回归：页面加载后过了零点，接口多返回一天时必须接住（2027-01-02 巡查发现）。
+if cmn=$(timeout 40 node "$JY/tools/verify/cross-midnight.mjs" 2>&1); then
+  say "cross-midnight.mjs（跨零点窗口前移）" "✓"
+else
+  say "cross-midnight.mjs（跨零点窗口前移）" "✗"; printf '%s\n' "$cmn" | tail -3; fail=1
+fi
+# 自定义区间跨零点：CUSTOM_OF 存下标，窗口前移时必须跟着平移。
+if crm=$(timeout 40 node "$JY/tools/verify/custom-range-midnight.mjs" 2>&1); then
+  say "custom-range-midnight.mjs（自定义区间跨零点不漂移）" "✓"
+else
+  say "custom-range-midnight.mjs（自定义区间跨零点不漂移）" "✗"; printf '%s\n' "$crm" | tail -3; fail=1
+fi
+# 详情页跨零点：DS 是加载时建的固定窗口，新一天明细会被 di<0 静默丢掉（2027-01-02 巡查）。
+if dcm=$(timeout 40 node "$JY/tools/verify/detail-cross-midnight.mjs" 2>&1); then
+  say "detail-cross-midnight.mjs（详情页跨零点不丢明细）" "✓"
+else
+  say "detail-cross-midnight.mjs（详情页跨零点不丢明细）" "✗"; printf '%s\n' "$dcm" | tail -3; fail=1
+fi
 # 四项报障回归（肖恩余额显示 / xlh 余额低标签 / 局域网假数据 / 时间线文案）。
 af2out=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 30 node dsh-providers-jy/tools/verify/aug-fixes.mjs 2>&1 | tail -1)
 case "$af2out" in *✓*) say "aug-fixes.mjs（四项报障）" "✓";; *) say "aug-fixes.mjs（四项报障）" "✗ $af2out"; fail=1;; esac
@@ -369,6 +405,9 @@ case "$ovl" in *✓*) say "overrides-fetch-loop.mjs（覆盖表不循环）" "�
 pidle=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/page-idle-while-covered.mjs 2>&1 | tail -1)
 case "$pidle" in *✓*) say "page-idle-while-covered.mjs（被盖住即停手）" "✓";; *) say "page-idle-while-covered.mjs（被盖住即停手）" "✗ $pidle"; fail=1;; esac
 # 页面传输开销（2026-12-09：字体独立可缓存 + gzip 68%）。
+# 页面里每个 <script> 必须能解析：压注释时删掉 /* 开头会让整页脚本全挂（2027-01-02 亲历）。
+usyn=$(cd "$JY" && timeout 60 node tools/verify/ui-script-syntax.mjs 2>&1 | tail -1)
+case "$usyn" in *✓*) say "ui-script-syntax.mjs（页面脚本可解析）" "✓";; *) say "ui-script-syntax.mjs（页面脚本可解析）" "✗ $usyn"; fail=1;; esac
 upay=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/ui-payload.mjs 2>&1 | tail -1)
 case "$upay" in *✓*) say "ui-payload.mjs（页面开销/gzip）" "✓";; *) say "ui-payload.mjs（页面开销/gzip）" "✗ $upay"; fail=1;; esac
 # 渠道官网链接（2026-12-08 用户要求：各渠道最底下加上官网）。
@@ -469,6 +508,9 @@ ael=$(cd "$JY" && timeout 60 node tools/verify/account-expiry-lock.mjs 2>&1 | ta
 case "$ael" in *✓*) say "account-expiry-lock.mjs（账号精确到期/锁轮）" "✓";; *) say "account-expiry-lock.mjs（账号精确到期/锁轮）" "✗ $ael"; fail=1;; esac
 uon=$(cd "$JY" && timeout 60 node tools/verify/update-open-notice.mjs 2>&1 | tail -1)
 case "$uon" in *✓*) say "update-open-notice.mjs（打开弹更新提示）" "✓";; *) say "update-open-notice.mjs（打开弹更新提示）" "✗ $uon"; fail=1;; esac
+# 「前往更新」按钮：更新提醒里点它 → postMessage → 宿主 openBundle 跳插件详情页（2027-01-02）。
+ujd=$(cd "$JY" && timeout 60 node tools/verify/update-jump-detail.mjs 2>&1 | tail -1)
+case "$ujd" in *✓*) say "update-jump-detail.mjs（更新提醒跳插件详情页）" "✓";; *) say "update-jump-detail.mjs（更新提醒跳插件详情页）" "✗ $ujd"; fail=1;; esac
 nus=$(cd "$JY" && timeout 60 node tools/verify/no-undef-scope.mjs 2>&1 | tail -1)
 case "$nus" in *✓*) say "no-undef-scope.mjs（未声明变量引用）" "✓";; *) say "no-undef-scope.mjs（未声明变量引用）" "✗ $nus"; fail=1;; esac
 cpo=$(cd "$JY" && timeout 60 node tools/verify/capsule-pool-current-only.mjs 2>&1 | tail -1)
