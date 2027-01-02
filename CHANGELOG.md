@@ -1,5 +1,17 @@
 # 变更记录
 
+## 2.5.29
+
+### TRAE 旧通道 4011 修复：接入 Agent v3 任务通道
+
+- 实测旧 `llm_utils_chat` 对两个 TRAE 账号均返回 `code=4011 access_rejected [U002]`；新增 `lib/trae-agent-v3.js` 走 `create_agent_task` + `commit_toolcall_result`。
+- 请求头补 `X-Helios` / `X-Medusa`；工具声明转 MCP `client` 并补足 16 个占位槽，满足上游准入门槛。
+- 新增 Agent v3 SSE 翻译、任务上下文缓存与文本工具结果提交；不适用时自动回退旧通道。
+- 实测账号 `TRAE_ACCOUNT_D393A11F` 文本请求返回「收到」，SSE 翻译正常；新增 `tools/verify/trae-agent-v3.mjs` 并接入回归。
+- 修复复用 DSH `session_id` 导致第二次请求返回 `4000105 invalid request`：Agent v3 每次任务使用新生成的 24 位 hex `session_id`；4000105/4023 归为 `INVALID_REQUEST`，不再按 SERVER 连发 5 次。
+- 修复网关没有稳定 sessionId 时第二轮重复调用工具：任务缓存改为按工具调用 ID 跨会话查找，并在提交后消费缓存；旧 4011 回归临时关闭 Agent v3，避免与旧通道夹具冲突。
+
+
 ## 2.5.28
 
 ### 总览三态跟随区间 + 修复详情合计恒为 80M（2026-12-30 用户报障）

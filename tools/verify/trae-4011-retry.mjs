@@ -67,6 +67,10 @@ function bodyOf(declaration, src = SRC) {
 
 // ③ 运行时：连续 4011 后同账号重试成功、且**不写冷却**
 {
+    // 本用例专门锁定旧 llm_utils_chat 的 4011 退避；Agent v3 默认开启后会先走任务通道，
+    // 其 SSE 夹具没有 turn_completion，必须临时关闭新通道。
+    const prevV3 = process.env.DSH_TRAE_AGENT_V3;
+    process.env.DSH_TRAE_AGENT_V3 = '0';
     const { TraeAdapter } = await import('../../lib/trae-adapter.js');
     const SSE_4011 = ['event:error', 'data:{"code":4011,"message":"rate limit","extra":null}', '', 'event:done', 'data:{"finish_reason":"stop"}', '', ''].join('\n');
     const SSE_OK = ['event:output', 'data:{"response":"hi"}', '', 'event:done', 'data:{"finish_reason":"stop"}', '', ''].join('\n');
@@ -102,6 +106,7 @@ function bodyOf(declaration, src = SRC) {
     assert.equal(n, 2, `应在前一次 4011 后同账号重试一次即成功（实际发了 ${n} 次请求）`);
     assert.ok(chunks > 0, '重试成功后要真的产出内容');
     assert.equal(marks.length, 0, '重试成功不得写限流冷却（否则仍会锁死该模型）');
+    if (prevV3 === undefined) delete process.env.DSH_TRAE_AGENT_V3; else process.env.DSH_TRAE_AGENT_V3 = prevV3;
 }
 
 console.log('trae-4011-retry ✓ soft-rate 同账号退避重试（3 次 / 1.5s 起）/ 冷却收紧到 10s / 重试排在写冷却之前');

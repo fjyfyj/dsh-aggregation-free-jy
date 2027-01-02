@@ -334,6 +334,9 @@ cguard=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_S
 case "$cguard" in *✓*) say "credential-guard.mjs（凭据守卫）" "✓";; *) say "credential-guard.mjs（凭据守卫）" "✗ $cguard"; fail=1;; esac
 tecred=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/trae-empty-cred.mjs 2>&1 | tail -1)
 case "$tecred" in *✓*) say "trae-empty-cred.mjs（Trae 空凭据早退）" "✓";; *) say "trae-empty-cred.mjs（Trae 空凭据早退）" "✗ $tecred"; fail=1;; esac
+# Agent v3 准入头 / 16 占位工具 / SSE 翻译。
+tv3=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/trae-agent-v3.mjs 2>&1 | tail -1)
+case "$tv3" in *✓*) say "trae-agent-v3.mjs（Agent v3 准入与 SSE）" "✓";; *) say "trae-agent-v3.mjs（Agent v3 准入与 SSE）" "✗ $tv3"; fail=1;; esac
 # 流内 4011（限流）必须有专门文案（唯一的出路是换渠道），且不得落 SERVER 被连发重试。
 t4011=$(cd "$HARNESS" && HOME="$HARNESS" DSH_HOME="$HARNESS/.dsh" DSH_JET_HUB_STATE_DIR="$RUN_STATE_DIR" timeout 60 node dsh-providers-jy/tools/verify/trae-4011-rate-limit.mjs 2>&1 | tail -1)
 case "$t4011" in *✓*) say "trae-4011-rate-limit.mjs（4011 文案与归类）" "✓";; *) say "trae-4011-rate-limit.mjs（4011 文案与归类）" "✗ $t4011"; fail=1;; esac
